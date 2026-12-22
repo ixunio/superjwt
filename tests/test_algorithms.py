@@ -19,7 +19,7 @@ from superjwt.algorithms import (
     RS384Algorithm,
     RS512Algorithm,
 )
-from superjwt.exceptions import SuperJWTError
+from superjwt.exceptions import InvalidKeyError, SuperJWTError
 from superjwt.keys import ECKey, OctKey, OKPKey, RSAKey
 
 
@@ -1094,9 +1094,11 @@ class TestHMACGenerateKey:
     def test_hmac_generate_key_custom_size(self):
         """Test HMAC can generate key with custom size."""
         algo = HS256Algorithm()
-        key = algo.generate_key(16)
+        key = algo.generate_key(48)
         assert isinstance(key, OctKey)
-        assert len(key.private_key) == 32  # 16 bytes as hex
+        assert len(key.private_key) == 96  # 48 bytes as hex
+        with pytest.raises(InvalidKeyError, match="32 random bytes"):
+            algo.generate_key(16)
 
     def test_hmac_generated_key_works_for_signing(self):
         """Test that generated key can be used for signing and verification."""

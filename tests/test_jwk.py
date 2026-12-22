@@ -246,6 +246,29 @@ class TestRefused:
             import_jwk({**jwk, "n": "AQ"})
         assert time.process_time() - start < 5
 
+    @pytest.mark.parametrize("bits", [2100, 1_000_000])
+    def test_rsa_d_longer_than_the_modulus(self, bits):
+        """Such a number can be correct, but it took more than ten seconds."""
+        jwk = private_jwk(Alg.RS256)
+        d, p, q = (int.from_bytes(urlsafe_b64decode(jwk[m].encode())) for m in "dpq")
+        d += (p - 1) * (q - 1) << (bits - 2048)
+        start = time.process_time()
+        with pytest.raises(InvalidKeyError, match="does not match"):
+            import_jwk({**without(jwk, "p", "q", "dp", "dq", "qi"), "d": b64_integer(d)})
+        assert time.process_time() - start < 5
+
+    @pytest.mark.parametrize("power", [1, 2])
+    def test_rsa_modulus_with_a_single_prime(self, power):
+        """The search for a second one took more than ten seconds."""
+        p = 2**2203 - 1
+        d = pow(65537, -1, p ** (power - 1) * (p - 1))
+        numbers = {"n": p**power, "e": 65537, "d": d}
+        jwk = {name: b64_integer(number) for name, number in numbers.items()}
+        start = time.process_time()
+        with pytest.raises(InvalidKeyError, match="product of two primes"):
+            import_jwk({"kty": "RSA", **jwk})
+        assert time.process_time() - start < 5
+
     def test_rsa_with_more_than_two_primes(self):
         with pytest.raises(InvalidKeyError, match="more than two primes"):
             import_jwk({**private_jwk(Alg.RS256), "oth": []})
@@ -329,7 +352,7 @@ class TestRefused:
         with pytest.raises(InvalidKeyError):
             import_jwk(jwk)
 
-    @pytest.mark.parametrize("kid", [None, 1, ["a"], b"a"])
+    @pytest.mark.parametrize("kid", [None, 1, ["a"], b"a", "\ud800"])
     def test_wrong_kid(self, kid):
         with pytest.raises(InvalidKeyError, match="'kid'"):
             import_jwk({**public_jwk(Alg.ES256), "kid": kid})
@@ -348,6 +371,12 @@ class TestRefused:
     def test_algorithm_that_does_not_fit(self, key, algorithm):
         with pytest.raises(InvalidKeyError):
             import_jwk({**private_jwk(key), "alg": algorithm})
+
+    def test_message_for_the_former_name_of_ed25519(self):
+        with pytest.raises(InvalidKeyError, match="replaced by 'Ed25519' and 'Ed448'"):
+            import_jwk({**public_jwk(Alg.Ed25519), "alg": "EdDSA"})
+        with pytest.raises(InvalidKeyError, match="cannot be used with this key"):
+            import_jwk({**public_jwk(Alg.ES256), "alg": "EdDSA"})
 
     def test_secret_too_short_for_its_algorithm(self):
         jwk = {"kty": "oct", "k": b64(b"x" * 32), "alg": "HS512"}
@@ -371,7 +400,9 @@ class TestRefused:
             with pytest.raises(InvalidKeyError) as caught:
                 import_jwk(text)
             assert caught.value.__cause__ is None
-            assert caught.value.__suppress_context__ or caught.value.__context__ is None
+            # what a UnicodeError or a JSONDecodeError keep of the text
+            for attribute in ("object", "doc"):
+                assert not hasattr(caught.value.__context__, attribute)
             for private in (jwk["d"], jwk["p"], secret["k"]):
                 assert private[:16] not in str(caught.value)
 

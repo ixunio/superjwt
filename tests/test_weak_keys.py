@@ -147,6 +147,9 @@ class TestRSA:
             )
         token = encode({"sub": "me"}, key, Alg.RS256)
         assert decode(token, public, Alg.RS256).sub == "me"
+        # the padding and the hash do not fit in 1024 bits
+        with pytest.raises(InvalidKeyError, match="too small for PS512"):
+            encode({"sub": "me"}, key, Alg.PS512)
 
     @pytest.mark.parametrize("allow_weak", [False, True])
     @pytest.mark.parametrize(

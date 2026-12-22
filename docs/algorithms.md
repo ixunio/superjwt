@@ -432,7 +432,7 @@ print(keys.to_jwks())
 #> {'keys': [{'kty': 'OKP', 'crv': 'Ed25519', 'x': '...', 'kid': '2026-12', ...}, ...]}
 ```
 
-A token only chooses a key by its name. The algorithm is the one of the key, not the one that the token asks for, so set `key.alg` on RSA keys and HMAC secrets, which fit several. A key or an address written in the token (`jwk`, `jku`, `x5c`, `x5u`) is never used. A token without `kid` is only accepted if the set has a single key.
+A token only chooses a key by its name. The algorithm is the one of the key, not the one that the token asks for, so set `key.alg` on RSA keys and HMAC secrets, which fit several. A key or an address written in the token (`jwk`, `jku`, `x5c`, `x5u`) is never used. A token without `kid` is only accepted if the set has a single key, and a token with a `kid` only if a key of the set has this name.
 
 ### The Published Keys of an Identity Provider
 
@@ -465,5 +465,6 @@ claims = decode_with_key_set(compact, keys, validation=GoogleClaims)
 - **Always verify `iss` and `aud`**. The same keys sign the tokens of all the applications of the provider.
 - **Keep the set** as long as the `Cache-Control` header of the response allows. When a token raises an [`UnknownKeyError`](error-handling.md#unknownkeyerror), the provider may have a new key: download the set again, but at most once a minute, because anyone can send you a token with a random `kid`.
 - **Never take the address of the keys from a token.** Write it in your configuration, or read it from the `jwks_uri` of the provider's discovery document.
-- A key that cannot be used is left out: `keys.skipped` tells which ones and why. This is the case of a key for another algorithm or for encryption, a weak key, a secret, and of all the keys that share the same `kid`.
+- A key that cannot be used is left out: `keys.skipped` tells which ones and why. This is the case of a key for another algorithm or for encryption, a weak key, a secret, and of all the keys that share the same `kid`. A document that is not correct JSON is refused as a whole.
+- `EdDSA`, the former name of `Ed25519` and `Ed448`, is not supported: neither the keys nor the tokens of a provider that uses it can be read.
 

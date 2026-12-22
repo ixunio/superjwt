@@ -93,9 +93,89 @@ def test_der_public_key(name: str):
     refuse(spki(name) + b"\n")
 
 
+def certificate_request() -> bytes:
+    key = PRIVATE_KEYS["p256"]
+    return (
+        x509.CertificateSigningRequestBuilder()
+        .subject_name(x509.Name([]))
+        .sign(key, hashes.SHA256())  # type: ignore[arg-type]
+        .public_bytes(DER)
+    )
+
+
 def test_other_der_keys():
-    for data in (pkcs1(), pkcs8(), pkcs8(b"password"), certificate()):
+    for data in (
+        pkcs1(),
+        pkcs8(),
+        pkcs8(b"password"),
+        certificate(),
+        certificate_request(),
+    ):
         refuse(data)
+
+
+# a public key of a type that cryptography does not have
+SM2 = (
+    "MFkwEwYHKoZIzj0CAQYIKoEcz1UBgi0DQgAEml1fTDhy3qFNX2AHyPEtvmsG6WJ9"
+    "ROpGNJklkdP5XXmMpoLaqIoaOiNBWSKJ0P7sr46eUAauu4QEy7DdGwVN5w=="
+)
+
+
+def test_key_of_an_unsupported_type():
+    refuse(SM2.encode())
+    refuse(base64.b64decode(SM2))
+    pem = f"-----BEGIN PUBLIC KEY-----\n{SM2}\n-----END PUBLIC KEY-----\n"
+    refuse(pem.encode())
+    with pytest.raises(InvalidKeyError, match="Unable to parse"):
+        decode("a.b.c", pem, Alg.ES256)
+
+
+def as_pem(data: bytes, label: bytes) -> bytes:
+    body = base64.encodebytes(data)
+    return b"-----BEGIN %s-----\n%s-----END %s-----\n" % (label, body, label)
+
+
+@pytest.mark.parametrize("label", [b"PUBLIC KEY", b"X509 CERTIFICATE", b"PKCS7"])
+def test_pem_labels(label: bytes):
+    refuse(as_pem(spki("p256"), label))
+
+
+@pytest.mark.parametrize(
+    "file",
+    [
+        pytest.param(as_pem(spki("p256"), b"PUBLIC KEY"), id="pem"),
+        pytest.param(as_pem(certificate(), b"CERTIFICATE"), id="certificate"),
+        pytest.param(openssh("ed25519") + b" user@host\n", id="openssh"),
+        pytest.param(b'{"kty": "EC", "crv": "P-256", "x": "A"}\n', id="jwk"),
+        pytest.param(b'{"keys":[{"kty":"RSA","n":"A","e":"AQAB"}]}', id="jwks"),
+    ],
+)
+def test_content_of_a_key_file_stored_in_another_way(file: bytes):
+    """Files with several lines are often stored in Base64 in an environment variable."""
+    encoded = base64.b64encode(file)
+    for data in (
+        file,
+        encoded,
+        encoded.rstrip(b"="),
+        base64.encodebytes(file),
+        base64.urlsafe_b64encode(file),
+        b'"%s"\n' % encoded,
+        b"\n" + file,
+        b"\xef\xbb\xbf" + file,
+        b"\xff\xfe" + file.decode().encode("utf-16-le"),
+        b"\xfe\xff" + file.decode().encode("utf-16-be"),
+    ):
+        refuse(data)
+
+
+def test_openssh_key_without_its_type():
+    for name in OPENSSH_KEYS:
+        refuse(openssh(name).split()[1])
+
+
+def test_der_key_after_an_end_of_line():
+    refuse(b"\n" + spki("p256"))
+    refuse(b"'" + base64.b64encode(spki("p256")) + b"'")
 
 
 @pytest.mark.parametrize("name", PRIVATE_KEYS)
@@ -144,9 +224,18 @@ def test_openssh_security_key_and_certificate(key_type: bytes):
 def test_jwk_and_jwks():
     public = PRIVATE_KEYS["ed25519"].public_key().public_bytes_raw()
     jwk = {"kty": "OKP", "crv": "Ed25519", "x": urlsafe_b64encode(public).decode()}
-    for document in (jwk, {"keys": [jwk]}, {"keys": []}, {"kty": "oct", "k": "AAAA"}):
+    for document in (
+        jwk,
+        {"keys": [jwk]},
+        {"keys": []},
+        {"kty": "oct", "k": "AAAA"},
+        [jwk],
+        {"jwk": jwk},
+    ):
         refuse(json.dumps(document).encode())
         refuse(b"\xef\xbb\xbf\n" + json.dumps(document, indent=2).encode())
+    refuse(str(jwk).encode())
+    refuse(json.dumps(jwk).encode() + b";")
 
 
 @pytest.mark.parametrize(
@@ -161,6 +250,8 @@ def test_jwk_and_jwks():
         lambda: b"\x30\x3e" + secrets.token_bytes(62),
         lambda: b"\x30\x82\x00\x3c" + secrets.token_bytes(60),
         lambda: b"MIIB" + secrets.token_urlsafe(45).encode(),
+        lambda: b"MHYw" + secrets.token_urlsafe(45).encode(),
+        lambda: b"\xff\xfe" + secrets.token_bytes(62),
     ],
 )
 def test_ordinary_secrets_are_accepted(make: Callable[[], bytes]):
@@ -174,6 +265,8 @@ def test_ordinary_secrets_are_accepted(make: Callable[[], bytes]):
     [
         b'{"password": "a JSON text which is not a key"}',
         b"{not a JSON text, but long enough}",
+        b'["a list", "that holds no key", "kty"]',
+        base64.b64encode(b'{"password": "a JSON text which is not a key"}'),
         b"[" * 50_000,
         b'{"a":' * 50_000,
         b"the ssh-rsa key is not in this sentence",
@@ -192,6 +285,9 @@ def test_guard_time_does_not_explode():
         b" ssh-rsa" + b" " * 400_000,
         b"\n" * 400_000 + b"M" * 100_000,
         b"-----BEGIN PUBLIC KEY-----" * 15_000,
+        b'{"kty"' + b" " * 400_000,
+        b'{"kty"' * 60_000,
+        b"\xff\xfe" + b"{\x00" * 200_000,
     ):
         start = time.perf_counter()
         try:

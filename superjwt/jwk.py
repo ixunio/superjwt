@@ -3,6 +3,7 @@
 import hashlib
 import json
 from collections.abc import Callable, Mapping
+from math import isqrt
 from typing import Any
 
 from cryptography.exceptions import UnsupportedAlgorithm
@@ -45,11 +46,10 @@ def import_jwk(
     Raises an InvalidKeyError for anything that is not a correct key for signatures.
     """
     if isinstance(jwk, (str, bytes)):
-        try:
-            jwk = parse_json_object(as_bytes(jwk), unique_names=True)
-        except (TypeError, ValueError):
-            # not chained: the original error can hold the whole text, so a private key
-            raise InvalidKeyError("JWK is not a valid JSON object") from None
+        document = _read_document(jwk)
+        if document is None:
+            raise InvalidKeyError("JWK is not a valid JSON object")
+        jwk = document
     elif not isinstance(jwk, Mapping):
         raise InvalidKeyError("JWK must be a dict or a JSON text")
 
@@ -109,6 +109,22 @@ def jwk_thumbprint(key: Key) -> str:
 # from a JWK to a key
 
 
+def _read_document(text: str | bytes) -> dict[str, Any] | None:
+    try:
+        return parse_json_object(as_bytes(text), unique_names=True)
+    except (TypeError, ValueError):
+        # the caller raises, outside of this block: the original error can hold the whole
+        # text, so a private key, and it would stay attached to the new one
+        return None
+
+
+def _decode_member(value: str) -> bytes | None:
+    try:
+        return urlsafe_b64decode(value.encode("ascii"))
+    except ValueError:
+        return None  # same as above
+
+
 def _shown(value: object) -> str:
     return repr(trim_str(value, 32)) if isinstance(value, str) else str(type(value))
 
@@ -117,10 +133,9 @@ def _read_bytes(jwk: Mapping[str, Any], name: str, size: int | None = None) -> b
     value = jwk.get(name)
     if not isinstance(value, str) or not value:
         raise InvalidKeyError(f"JWK member '{name}' must be a text that is not empty")
-    try:
-        data = urlsafe_b64decode(value.encode("ascii"))
-    except ValueError:
-        raise InvalidKeyError(f"JWK member '{name}' is not valid Base64url") from None
+    data = _decode_member(value)
+    if data is None:
+        raise InvalidKeyError(f"JWK member '{name}' is not valid Base64url")
     if size is not None and len(data) != size:
         raise InvalidKeyError(f"JWK member '{name}' must be {size} bytes long")
     return data
@@ -168,9 +183,11 @@ def _read_rsa(
     if not PRIVATE_MEMBERS.isdisjoint(jwk.keys() - {"d"}):
         p, q, dp, dq, qi = (_read_integer(jwk, name) for name in RSA_PRIME_MEMBERS)
     else:
-        # with a wrong number, some versions of cryptography look for the primes for long
-        if n < 3 or pow(pow(2, e, n), d, n) != 2:
+        # with a wrong number, cryptography can look for the primes for a long time
+        if n < 3 or d >= n or pow(pow(2, e, n), d, n) != 2:
             raise InvalidKeyError("JWK public key does not match its private key")
+        if pow(2, n - 1, n) == 1 or isqrt(n) ** 2 == n:
+            raise InvalidKeyError("JWK modulus is not the product of two primes")
         p, q = rsa.rsa_recover_prime_factors(n, e, d)
         dp, dq = rsa.rsa_crt_dmp1(d, p), rsa.rsa_crt_dmq1(d, q)
         qi = rsa.rsa_crt_iqmp(p, q)

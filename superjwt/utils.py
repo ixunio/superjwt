@@ -35,6 +35,15 @@ def as_bytes(s: str | bytes) -> bytes:
     raise TypeError("Expected str or bytes")
 
 
+def can_be_utf8(s: str) -> bool:
+    """Return False for a text with half of a surrogate pair."""
+    try:
+        s.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def _refuse_json_constant(name: str) -> None:
     raise ValueError(f"{name} is not valid in JSON")
 
@@ -122,6 +131,7 @@ def decode_integer(s: bytes) -> int:
 # Based on https://github.com/hynek/pem/blob/7ad94db26b0bc21d10953f5dbad3acfdfacf57aa/src/pem/_core.py#L224-L252
 _PEMS = {
     b"CERTIFICATE",
+    b"X509 CERTIFICATE",
     b"TRUSTED CERTIFICATE",
     b"PRIVATE KEY",
     b"PUBLIC KEY",
@@ -137,6 +147,7 @@ _PEMS = {
     b"SSH2 PUBLIC KEY",
     b"SSH2 ENCRYPTED PRIVATE KEY",
     b"X509 CRL",
+    b"PKCS7",
 }
 
 # Match BEGIN/END markers anywhere (lookahead allows overlapping markers) rather than
@@ -153,6 +164,8 @@ def is_pem_format(key: bytes) -> bool:
 
     Single O(n) pass, no regex backtracking.
     """
+    if b"BEGIN" not in key:  # much faster than the regular expression
+        return False
     begin_markers: dict[bytes, int] = {}
     for marker in _PEM_MARKER_RE.finditer(key):
         marker_type, label = marker.group(2), marker.group(3)
@@ -181,27 +194,47 @@ _SSH_KEY_RE = re.compile(
     rb"(?:^|\s)(?:sk-)?(?:" + b"|".join(_SSH_KEY_FORMATS) + rb")\S*\s+AAAA"
 )
 
-_LEADING_BLANKS = b"\xef\xbb\xbf \t\r\n\v\f\x00"  # UTF-8 byte order mark and spaces
+LEADING_BLANKS = b"\xef\xbb\xbf \t\r\n\v\f\x00"  # UTF-8 byte order mark and spaces
 
 
 def strip_leading_blanks(data: bytes) -> bytes:
     """Remove what a text editor can leave before the content of a file."""
-    return data.lstrip(_LEADING_BLANKS)
+    return data.lstrip(LEADING_BLANKS)
+
+
+# What the blob contains: the length of the key type on 4 bytes, then the key type.
+_SSH_BLOB_RE = re.compile(
+    rb"\x00\x00\x00[\x00-\xff](?:sk-)?(?:" + b"|".join(_SSH_KEY_FORMATS) + rb")"
+)
 
 
 def is_ssh_key(key: bytes) -> bool:
-    key = strip_leading_blanks(key)
-    return key.startswith(_SSH_KEY_FORMATS) or _SSH_KEY_RE.search(key) is not None
+    if b"ssh-" not in key and b"ecdsa-" not in key:
+        return False
+    text = strip_leading_blanks(key)
+    return (
+        text.startswith(_SSH_KEY_FORMATS)
+        or _SSH_KEY_RE.search(text) is not None
+        or _SSH_BLOB_RE.search(key) is not None
+    )
+
+
+# the member that every JWK has, also as Python writes a dict
+_JWK_TYPE_RE = re.compile(rb"""["']kty["']\s*:""")
 
 
 def is_jwk_format(key: bytes) -> bool:
     """Return True if key is the JSON text of a JWK or of a set of JWKs (RFC 7517)."""
     key = strip_leading_blanks(key)
-    if not key.startswith(b"{"):
+    if not key.startswith((b"{", b"[")):
         return False
+    if _JWK_TYPE_RE.search(key) is not None:
+        return True
     try:
         data = json.loads(key)
     except (ValueError, RecursionError):
+        return False
+    if not isinstance(data, dict):
         return False
     return "kty" in data or isinstance(data.get("keys"), list)
 

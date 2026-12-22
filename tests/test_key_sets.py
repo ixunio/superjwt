@@ -110,7 +110,7 @@ class TestOwnKeys:
             ([named(RSA, "a")], "choose one"),
             ([OctKey.generate(64)], "choose one"),
             (
-                [named(RSA, "a", "RS256"), named(OctKey.generate(16), "b", "HS256")],
+                [named(RSA, "a", "RS256"), named(OctKey.generate(32), "b", "HS256")],
                 "both",
             ),
         ],
@@ -142,6 +142,21 @@ class TestOwnKeys:
         assert decode_with_key_set(token, key_set).sub == "me"
         with pytest.raises(UnknownKeyError):
             decode_with_key_set(encode(CLAIMS, key, Alg.PS256), key_set)
+
+    @pytest.mark.parametrize(
+        "key", [RSAKey.import_public_key(RSA.public_key), OctKey.generate(32)]
+    )
+    def test_the_set_has_its_own_keys(self, key):
+        algorithm, other = ("RS256", "PS256") if key.name == "RSA" else ("HS256", "HS512")
+        key_set = KeySet([named(key, "a", algorithm)])
+        found, _ = key_set.find("a")
+        (listed,) = key_set
+        for given in (key, found, listed):
+            given.kid, given.alg = "b", other
+            given.private_key = given.public_key = b"another"
+        found, found_algorithm = key_set.find("a")
+        assert (found.kid, found.alg, found_algorithm) == ("a", algorithm, algorithm)
+        assert b"another" not in (found.private_key, found.public_key)
 
     def test_secrets_are_not_published(self):
         key_set = KeySet([named(OctKey.generate(32), "a", "HS256")])

@@ -1,4 +1,5 @@
 import pytest
+from superjwt import encode
 from superjwt.algorithms import BaseJWSAlgorithm
 from superjwt.exceptions import AlgorithmNotSupportedError, InvalidAlgorithmError
 from superjwt.shared import (
@@ -144,6 +145,13 @@ class TestGetCachedAlgorithm:
             InvalidAlgorithmError, match=r"INVALID.*not a valid JWS algorithm"
         ):
             get_cached_algorithm("INVALID")
+
+    def test_secret_given_as_algorithm_is_not_shown(self):
+        secret = "0123456789abcdef0123456789abcdef"
+        for value in (secret, secret.encode()):
+            with pytest.raises(InvalidAlgorithmError) as caught:
+                encode({"sub": "me"}, "HS256", value)  # type: ignore[arg-type]
+            assert "0123" not in str(caught.value)
 
     def test_get_cached_algorithm_not_implemented(self):
         """Test that get_cached_algorithm() raises AlgorithmNotSupportedError for unimplemented algorithms."""

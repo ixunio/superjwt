@@ -11,7 +11,9 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 
 from superjwt.exceptions import InvalidKeyError, KeyLengthSecurityWarning, SuperJWTError
 from superjwt.utils import (
+    LEADING_BLANKS,
     as_bytes,
+    can_be_utf8,
     is_jwk_format,
     is_pem_format,
     is_ssh_key,
@@ -44,6 +46,8 @@ class Key(ABC):
     def kid(self, kid: str | None) -> None:
         if kid is not None and not isinstance(kid, str):
             raise InvalidKeyError("Key ID 'kid' must be a text")
+        if kid is not None and not can_be_utf8(kid):
+            raise InvalidKeyError("Key ID 'kid' has a character that UTF-8 cannot write")
         self._kid = kid
 
     @property
@@ -60,6 +64,11 @@ class Key(ABC):
             if name == alg:
                 self._alg = name
                 return
+        if alg == "EdDSA" and isinstance(self, OKPKey):
+            raise InvalidKeyError(
+                "Algorithm 'EdDSA' is not supported: it was replaced by 'Ed25519' and "
+                "'Ed448' (RFC 9864)"
+            )
         shown = trim_str(alg, 16) if isinstance(alg, str) else type(alg)
         raise InvalidKeyError(f"Algorithm '{shown}' cannot be used with this key")
 
@@ -167,17 +176,26 @@ class Key(ABC):
             raise InvalidKeyError("No key was provided")
 
         if private_key is not None:
-            private_key = as_bytes(private_key)
+            private_key = _read_key(private_key)
             if len(private_key) == 0:
                 raise InvalidKeyError("Private key must not be empty")
         if public_key is not None:
-            public_key = as_bytes(public_key)
+            public_key = _read_key(public_key)
             if len(public_key) == 0:
                 raise InvalidKeyError("Public key must not be empty")
         key = cls()
         key.allow_weak = allow_weak
         key._prepare_key(private_key, public_key, derive_public_key)
         return key
+
+
+def _read_key(key: bytes | str) -> bytes:
+    try:
+        return as_bytes(key)
+    except UnicodeEncodeError:
+        pass
+    # raised here and not above: the original error holds the whole key
+    raise InvalidKeyError("Key has a character that UTF-8 cannot write")
 
 
 def _is_der_key(data: bytes) -> bool:
@@ -192,7 +210,7 @@ def _is_der_key(data: bytes) -> bool:
         length = int.from_bytes(data[2:header], "big")
     data = data[: header + length]
 
-    from cryptography.x509 import load_der_x509_certificate  # slow to import
+    from cryptography import x509  # slow to import
 
     def load_private_key(data: bytes) -> object:
         return serialization.load_der_private_key(data, password=None)
@@ -200,41 +218,54 @@ def _is_der_key(data: bytes) -> bool:
     for load in (
         serialization.load_der_public_key,
         load_private_key,
-        load_der_x509_certificate,
+        x509.load_der_x509_certificate,
+        x509.load_der_x509_csr,
     ):
         try:
             load(data)
-        except (ValueError, UnsupportedAlgorithm):
+        except ValueError:
             continue
+        except UnsupportedAlgorithm:  # a key, of a type that cryptography does not have
+            pass
         except TypeError:  # a private key encrypted with a password
             pass
         return True
     return False
 
 
-def _is_base64_der_key(data: bytes) -> bool:
-    """Return True if data is the body of a PEM file, without its BEGIN and END markers."""
-    data = b"".join(data.split()).rstrip(b"=")
-    if not data.startswith(b"M"):  # Base64 of 0x30
-        return False
+_AROUND_A_KEY = LEADING_BLANKS + b"\"'"
+
+
+def get_readings(data: bytes) -> list[bytes]:
+    """Get a secret as it is, and what is inside if it is the content of a key file with
+    something around it, in UTF-16, or in Base64 as in many environment variables."""
+    readings = [data]
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        readings.append(data.decode("utf-16", "ignore").encode("utf-8", "ignore"))
+    text = data.lstrip(_AROUND_A_KEY)
+    if text != data:
+        readings.append(text)
+    encoded = b"".join(text.rstrip(_AROUND_A_KEY).split()).rstrip(b"=")
     try:
         decoded = base64.b64decode(
-            data.replace(b"-", b"+").replace(b"_", b"/") + b"=" * (-len(data) % 4),
+            encoded.replace(b"-", b"+").replace(b"_", b"/") + b"=" * (-len(encoded) % 4),
             validate=True,
         )
     except ValueError:
-        return False
-    return _is_der_key(decoded)
+        return readings
+    return [*readings, decoded]
 
 
-def is_asymmetric_key(data: bytes) -> bool:
-    """Return True if data is an asymmetric key or an x509 certificate, in any text or
-    binary format in which such a key is usually stored or published."""
-    return (
-        is_pem_format(data)
-        or is_ssh_key(data)
-        or _is_der_key(data)
-        or _is_base64_der_key(data)
+def is_asymmetric_key(readings: list[bytes]) -> bool:
+    """Return True if a secret is recognized as an asymmetric key or an x509 certificate.
+
+    This protects from a mistake, in the formats in which such a key is usually stored or
+    published: PEM, DER and OpenSSH, as they are or in Base64. Some cannot be recognized,
+    such as the 32 bytes of an Ed25519 key alone, which look like a secret.
+    """
+    return any(
+        is_pem_format(reading) or is_ssh_key(reading) or _is_der_key(reading)
+        for reading in readings
     )
 
 
@@ -259,12 +290,13 @@ class SymmetricKey(Key):
         if public_key is not None:
             raise SuperJWTError("Symmetric key should not have a public key component")
         secret_key = private_key or b""
-        if is_asymmetric_key(secret_key):
+        readings = get_readings(secret_key)
+        if is_asymmetric_key(readings):
             raise InvalidKeyError(
                 "The specified key is an asymmetric key or x509 certificate and"
                 " should not be used as an HMAC secret."
             )
-        if is_jwk_format(secret_key):
+        if any(is_jwk_format(reading) for reading in readings):
             raise InvalidKeyError(
                 "The specified key is the JSON text of a JWK or of a set of JWKs and"
                 " should not be used as an HMAC secret."
@@ -295,8 +327,8 @@ class OctKey(SymmetricKey):
         """Generate a random symmetric key.
 
         Args:
-            key_size: The size of the key in bytes. Default is 32 bytes (256 bits).
-                      Smallest accepted values:
+            key_size: The number of random bytes, at least 32 (256 bits), the default.
+                      RFC 7518 asks for the size of the hash of the algorithm:
                       - 32 bytes (256 bits) for HS256
                       - 48 bytes (384 bits) for HS384
                       - 64 bytes (512 bits) for HS512
@@ -306,6 +338,10 @@ class OctKey(SymmetricKey):
         Returns:
             A new OctKey instance with a randomly generated key.
         """
+        if key_size < cls.MIN_BYTES:  # in hex, the key would look twice as long
+            raise InvalidKeyError(
+                f"HMAC key must have {cls.MIN_BYTES} random bytes or more"
+            )
         random_key_bytes = secrets.token_bytes(key_size)
         random_key = random_key_bytes.hex() if human_readable else random_key_bytes
         return cls.import_key(random_key, None)
@@ -437,7 +473,7 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
                 raise InvalidKeyError(f"Key must be an {self.name} private key")
 
             return cast("PrivateKeyType", loaded_key)
-        except (ValueError, TypeError) as e:
+        except (ValueError, TypeError, UnsupportedAlgorithm) as e:
             raise InvalidKeyError(f"Unable to parse {self.name} private key: {e}") from e
 
     def _load_pem_public_key_common(self, public_key: bytes) -> PublicKeyType:
@@ -456,7 +492,7 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
                 raise InvalidKeyError(f"Key must be an {self.name} public key")
 
             return cast("PublicKeyType", loaded_key)
-        except (ValueError, TypeError) as e:
+        except (ValueError, TypeError, UnsupportedAlgorithm) as e:
             raise InvalidKeyError(f"Unable to parse {self.name} public key: {e}") from e
 
     def _derive_public_key_from_private(self) -> tuple[PublicKeyType, bytes]:

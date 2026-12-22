@@ -43,6 +43,16 @@ class TestOctKey:
         with pytest.raises(InvalidKeyError, match="No key was provided"):
             OctKey.import_key(None)  # type: ignore
 
+    def test_secret_that_utf8_cannot_write(self):
+        """What os.environ gives for bytes that are not UTF-8."""
+        secret = b"\xff secret, and at least 32 bytes long".decode(
+            errors="surrogateescape"
+        )
+        for load in (OctKey.import_key, lambda key: encode({}, key, Alg.HS256)):
+            with pytest.raises(InvalidKeyError, match="UTF-8") as caught:
+                load(secret)
+            assert caught.value.__context__ is None
+
     def test_oct_key_rejects_pem_format(self):
         """Test that PEM formatted keys are rejected."""
         pem_key = b"""-----BEGIN RSA PRIVATE KEY-----
@@ -128,6 +138,14 @@ MIIEpAIBAAKCAQEA4Z9v...
         key = OctKey.generate(64, human_readable=False)
         assert isinstance(key, OctKey)
         assert len(key.private_key) == 64  # 64 bytes raw
+
+    @pytest.mark.parametrize("human_readable", [True, False])
+    def test_generate_refuses_too_few_random_bytes(self, human_readable: bool):
+        """In hex, 16 random bytes would look like 32."""
+        for size in (0, 16, 31):
+            with pytest.raises(InvalidKeyError, match="32 random bytes"):
+                OctKey.generate(size, human_readable=human_readable)
+        OctKey.generate(32, human_readable=human_readable)
 
     def test_oct_key_generate_creates_different_keys(self):
         """Test that OctKey.generate() creates different keys each time."""

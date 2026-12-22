@@ -151,7 +151,10 @@ class RSAAlgorithm(AsymmetricJWSAlgorithm[RSAKey]):
         self.check_key_use(key, "sign")
 
         private_key = key._get_private_key()
-        return private_key.sign(data, self.padding, self.hash_algorithm)
+        try:
+            return private_key.sign(data, self.padding, self.hash_algorithm)
+        except ValueError as e:
+            raise InvalidKeyError(f"RSA key is too small for {self.name}") from e
 
     def verify(self, data: bytes, signature: bytes, key: RSAKey) -> bool:
         """Verify signature using RSA public key."""

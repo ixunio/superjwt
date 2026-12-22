@@ -118,8 +118,11 @@ VALID_ALGORITHMS = Alg.__members__.keys()
 def get_cached_algorithm(algorithm_name: str) -> BaseJWSAlgorithm[Any]:
     """Get a cached algorithm instance by name."""
     if algorithm_name not in ALGORITHMS:
+        # a long text can be a secret, given in the place of the algorithm
+        is_name = isinstance(algorithm_name, str) and len(algorithm_name) <= 16
         raise InvalidAlgorithmError(
-            f"Algorithm '{algorithm_name}' is not a valid JWS algorithm"
+            (f"Algorithm '{algorithm_name}'" if is_name else "Value given as algorithm")
+            + " is not a valid JWS algorithm"
         )
     alg = ALGORITHMS[algorithm_name]
     if alg is None:

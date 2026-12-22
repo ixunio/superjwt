@@ -33,6 +33,7 @@
 
 - **(breaking)** :lock: A key that is too short is refused with an `InvalidKeyError`, where it only gave a warning or nothing: an HMAC secret shorter than the hash of the algorithm (32 bytes for `HS256`, 48 for `HS384`, 64 for `HS512`), or an RSA key under 2048 bits. A key that cannot be replaced yet can be imported with `allow_weak=True`
 - **(breaking)** A missing or empty key raises an `InvalidKeyError`, no longer a `ValueError`
+- **(breaking)** `OctKey.generate()` refuses a size under 32 bytes. In hexadecimal, a key of 16 random bytes looked twice as long
 
 ### Fixes (🐛)
 
@@ -60,11 +61,13 @@
 *Algorithm & Key*
 
 - PEM detection now matches what `cryptography` accepts (whitespace before END marker, CR-only line endings, single-line PEM): `OctKey` rejects such keys and `RSAKey`, `ECKey`, `OKPKey` accept them
-- `OctKey` also rejects a public key in another format than PEM: DER, Base64 without the PEM markers, JWK and JWKS, OpenSSH security keys, and OpenSSH keys after a byte order mark, spaces or `authorized_keys` options
+- **(breaking)** `OctKey` also rejects an asymmetric key, public or private, in another format than PEM: DER, JWK and JWKS, OpenSSH security keys, OpenSSH keys after a byte order mark, spaces or `authorized_keys` options, and all of these and PEM in Base64 or UTF-16
 - A PEM key with spaces before it loads with every supported version of `cryptography`
 - :lock: A public key for which anyone can sign is refused: an RSA key with an exponent of 1, which old versions of `cryptography` load, and an `Ed25519` or `Ed448` key of small order, which all of them load
 - `import_key()` ignored the public key when it was given with a private key and `derive_public_key=False`
 - `export_public_key_pem()` works on a key that only has its private part, as documented
+- A PEM key of a type that `cryptography` does not support raises an `InvalidKeyError`, no longer an `UnsupportedAlgorithm`
+- The text of an error never contains the key: giving the key in the place of the algorithm showed it, and a key that is not valid UTF-8 was kept in a `UnicodeEncodeError`
 
 ## v0.8.0 (2026-01-29)
 

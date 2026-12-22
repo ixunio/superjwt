@@ -2,6 +2,7 @@
 
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
+from copy import copy
 from typing import Any, NamedTuple
 
 from superjwt.exceptions import InvalidAlgorithmError, InvalidKeyError, UnknownKeyError
@@ -28,8 +29,9 @@ class SkippedKey(NamedTuple):
 class KeySet:
     """The keys that can verify a token, to use with decode_with_key_set().
 
-    Each key has a name, its 'kid', and a single algorithm. A set does not change, and it
-    only has the public part of the keys, or secrets for HMAC algorithms.
+    Each key has a name, its 'kid', and a single algorithm. A set only has the public part
+    of the keys, or secrets for HMAC algorithms. It does not change: it has its own copy of
+    the keys, and gives copies.
     """
 
     def __init__(self, keys: Iterable[Key]):
@@ -116,17 +118,19 @@ class KeySet:
         A token that names no key can only be verified if there is a single key.
         """
         if kid is None and len(self._keys) == 1:
-            return next(iter(self._keys.values()))
-        if kid is None or kid not in self._keys:
+            key, algorithm = next(iter(self._keys.values()))
+        elif kid is None or kid not in self._keys:
             raise UnknownKeyError(kid)
-        return self._keys[kid]
+        else:
+            key, algorithm = self._keys[kid]
+        return copy(key), algorithm
 
     def to_jwks(self) -> dict[str, Any]:
         """Write the set as a dict to publish. It never has the private part of a key."""
         return {"keys": [export_jwk(key) for key in self]}
 
     def __iter__(self) -> Iterator[Key]:
-        return (key for key, _ in self._keys.values())
+        return (copy(key) for key, _ in self._keys.values())
 
     def __len__(self) -> int:
         return len(self._keys)
@@ -147,7 +151,7 @@ def _get_verifying_key(key: Key) -> Key:
         raise InvalidKeyError(
             f"Key with the 'kid' {_shown(key.kid)} cannot verify: see its 'key_ops'"
         )
-    return key
+    return copy(key)
 
 
 def _read_allowed_algorithms(algorithms: Iterable[Alg | str]) -> frozenset[str]:
