@@ -260,31 +260,32 @@ except UnknownKeyError as e:
 ### `InvalidPayloadError`
 <small>*inherits from `InvalidTokenError`*</small>
 
-Raised when the payload is not valid JSON or not a proper mapping (dict).
+Raised when the payload is not valid JSON or not a proper mapping (dict). The payload is only read after the signature is verified: a token with a wrong signature raises a [`SignatureVerificationError`](#signatureverificationerror).
 
 /// details | Code Example
     type: example
 
 ```python
-import json
-from superjwt import Alg, decode
+from superjwt import Alg, OctKey, decode
 from superjwt.exceptions import InvalidPayloadError
 from superjwt.utils import urlsafe_b64encode
 
 secret_key = "your-secret-key-of-len-32-bytes!"
 
-# Create a token with invalid payload (not a JSON object)
-header = urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+# Create a token whose payload is signed, but is not a JSON object
+header = urlsafe_b64encode(b'{"alg": "HS256", "typ": "JWT"}')
 payload = urlsafe_b64encode(b"not-valid-json")
-fake_signature = urlsafe_b64encode(b"fake")
+signature = Alg.HS256.get_instance().sign(
+    header + b"." + payload, OctKey.import_key(secret_key)
+)
 
-malformed_token = header + b"." + payload + b"." + fake_signature
+malformed_token = header + b"." + payload + b"." + urlsafe_b64encode(signature)
 
 try:
     decode(malformed_token, secret_key, Alg.HS256)
 except InvalidPayloadError as e:
     print(e)
-    #> The payload segment is not valid JSON
+    #> payload segment is not a valid JSON
 ```
 ///
 
@@ -470,7 +471,7 @@ from superjwt.exceptions import InvalidAlgorithmError
 
 try:
     # Try to use an algorithm that doesn't exist
-    Alg.get_instance_by_name("FAKE_ALG")
+    Alg.get_algorithm("FAKE_ALG")
 except InvalidAlgorithmError as e:
     print(e)
     #> Algorithm 'FAKE_ALG' is not a valid JWS algorithm

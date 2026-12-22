@@ -78,7 +78,7 @@ try:
     encode(claims, secret_key, Alg.HS256)  # --> ❌ fails (2)
 except ClaimsValidationError as e:
     print(e)
-    #> ClaimsValidationError: Claims validation failed
+    #> Claims validation failed
     #> ('jti',) -> validation failed (string_type): Input should be a valid string
 ```
 
@@ -433,8 +433,8 @@ print(inspect(compact).payload)  # (2)
 
 decoded: MyJWTClaims = decode(compact, secret_key, Alg.HS256, validation=validation)
 print(decoded) # (3)
-#> iss=None sub='user' aud=None iat=datetime.datetime(2026, 1, 8, 4, 18, 58, tzinfo=TzInfo(0)) nbf=None 
-#  exp=datetime.datetime(2039, 9, 16, 3, 27, 55, tzinfo=TzInfo(0)) jti=None custom_field=42
+#> iss=None sub='user' aud=None iat=datetime.datetime(2026, 1, 8, 4, 18, 58, tzinfo=datetime.timezone.utc) nbf=None 
+#  exp=datetime.datetime(2039, 9, 16, 3, 27, 55, tzinfo=datetime.timezone.utc) jti=None custom_field=42
 
 print(decoded.to_dict())
 #> {'sub': 'user', 'iat': 1767845938, 'exp': 2199756475, 'custom_field': 42}
@@ -807,7 +807,7 @@ except ValidationError:
 from superjwt import Alg, JOSEHeader, encode, inspect
 from superjwt.exceptions import HeadersValidationError
 
-secret_key = "your-secret-key-of-len-32-bytes!"
+secret_key = "your-secret-key-for-HS512-which-needs-at-least-64-bytes-of-length!"
 
 class CustomHeaders(JOSEHeader):
     session_id: str
@@ -1212,7 +1212,7 @@ try:
     )  # --> ❌ fails (1)
 except TokenNotYetValidError as e:
     print(e)
-    #> Token is no yet valid
+    #> Token is not yet valid
     decoded = decode(
         compact, secret_key, Alg.HS256, validation=validation_spoof_after
     )  # --> ✅ passes (2)
