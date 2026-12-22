@@ -6,11 +6,10 @@ build-backend = "setuptools.build_meta"
 name = "superjwt"
 dynamic = ["version"]
 dependencies = [
-    "cryptography>=43.0.0",
-    "pydantic>=2",
-    "typing-extensions>=4.0.1",
+    "cryptography>=48.0.1",
+    "pydantic>=2.4",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [{name = "ixunio", email = "ixunio.dev@gmail.com"}]
 description = "A super simple JWT library for Python"
 readme = "README.md"
@@ -20,11 +19,11 @@ classifiers = [
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Internet :: WWW/HTTP",
     "Topic :: Security",
     "Typing :: Typed",
@@ -80,7 +79,7 @@ version = {attr = "superjwt._version.__version__"}
 
 [tool.ruff]
 line-length = 90
-target-version = "py310"
+target-version = "py311"
 src = ["superjwt", "tests"]
 exclude = [
     ".venv",
@@ -114,6 +113,7 @@ ignore = [
     "E501",  # line length (handled by Black)
     "N803",  # argument name should be lowercase
     "N806",  # variable in function should be lowercase
+    "UP042", # StrEnum: it would change the text of an Alg, str(Alg.HS256)
 ]
 # Allow unused variables when underscore-prefixed.
 dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"

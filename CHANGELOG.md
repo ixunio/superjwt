@@ -16,6 +16,13 @@
 
 ### Changes (♻️)
 
+*Supported Versions*
+
+- **(breaking)** Python 3.11 or newer is required. Python 3.10 has not received security fixes since October 2026
+- **(breaking)** `cryptography` 48.0.1 or newer is required, the first version whose packages contain an OpenSSL without a known vulnerability, and `pydantic` 2.4 or newer
+- Python 3.15 is supported
+- `typing-extensions` is no longer a dependency of SuperJWT
+
 *JWT & Validation*
 
 - **(breaking)** The text of `ClaimsValidationError` and `HeadersValidationError` no longer contains the values that were refused, which can be personal data. They are in the new `validation_errors` attribute

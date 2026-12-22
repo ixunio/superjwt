@@ -4,7 +4,7 @@ them, however the token or the model is made."""
 import copy
 import json
 import pickle
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Generic, TypeVar
 
 import pytest
@@ -36,7 +36,6 @@ from superjwt.exceptions import (
 from superjwt.utils import urlsafe_b64encode
 
 
-UTC = timezone.utc
 SECRET_KEY = "test-secret-key-32-bytes-long!!!"
 
 NOW = int(datetime.now(UTC).timestamp())

@@ -1,7 +1,5 @@
 from enum import Enum
-from typing import Any
-
-from typing_extensions import Self
+from typing import Any, Self
 
 from superjwt.algorithms import (
     BaseJWSAlgorithm,

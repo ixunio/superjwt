@@ -1,8 +1,8 @@
 """What a type checker knows of the results. Mypy and pyright read this file too."""
 
 import importlib.resources
-from datetime import datetime, timezone
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, assert_type
 
 from superjwt import (
     Alg,
@@ -20,7 +20,6 @@ from superjwt import (
     import_jwk,
 )
 from superjwt.keys import OKPKey, RSAKey
-from typing_extensions import assert_type
 
 
 KEY = OctKey.import_key(b"x" * 32)
@@ -61,7 +60,7 @@ def test_own_model() -> None:
 
 
 def test_config() -> None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     config = ValidationConfig(model=Claims, now=now, leeway=0)
     claims = decode(TOKEN, KEY, Alg.HS256, validation=config)
     assert_type(claims, Claims)

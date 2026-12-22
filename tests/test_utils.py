@@ -1,5 +1,5 @@
 import binascii
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 from superjwt.utils import (
@@ -14,14 +14,6 @@ from superjwt.utils import (
     urlsafe_b64decode,
     urlsafe_b64encode,
 )
-
-
-try:
-    from datetime import UTC
-except ImportError:
-    from datetime import timezone
-
-    UTC = timezone.utc
 
 
 def test_rfc4648_vectors():

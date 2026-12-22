@@ -1,9 +1,9 @@
 import math
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from inspect import isclass
-from typing import Annotated, Any, Final, Generic, Literal, TypeVar, overload
+from typing import Annotated, Any, Final, Generic, Literal, Self, TypeVar, overload
 
 from pydantic import (
     BaseModel,
@@ -17,7 +17,6 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from typing_extensions import Self
 
 from superjwt.exceptions import (
     TokenExpiredError,
@@ -25,15 +24,6 @@ from superjwt.exceptions import (
 )
 from superjwt.shared import VALID_ALGORITHMS
 from superjwt.utils import delta_datetime_timestamp, dump_json_object
-
-
-try:
-    from datetime import UTC
-except ImportError:  # pragma: no cover
-    # Python 3.10 compatibility
-    from datetime import timezone
-
-    UTC = timezone.utc
 
 
 DEFAULT_LEEWAY_SECONDS: float = 5.0

@@ -5,7 +5,7 @@ import json
 import secrets
 import time
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from cryptography import x509
@@ -65,7 +65,7 @@ def pkcs8(password: bytes | None = None) -> bytes:
 def certificate() -> bytes:
     key = PRIVATE_KEYS["p256"]
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "example.com")])
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return (
         x509.CertificateBuilder()
         .subject_name(name)

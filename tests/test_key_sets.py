@@ -3,7 +3,7 @@
 import hashlib
 import hmac
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -281,7 +281,7 @@ class TestWhatTheTokenCanDo:
         token = encode({"exp": 1000, "role": "admin"}, key, "RS256", validation=None)
         with pytest.raises(ClaimsValidationError):
             decode_with_key_set(token, self.KEYS)
-        before = datetime.fromtimestamp(900, timezone.utc)
+        before = datetime.fromtimestamp(900, UTC)
         claims = decode_with_key_set(
             token, self.KEYS, validation=ValidationConfig(model=Claims, now=before)
         )

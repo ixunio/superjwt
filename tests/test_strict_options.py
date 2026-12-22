@@ -2,7 +2,7 @@
 
 import json
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -27,7 +27,6 @@ from superjwt.exceptions import (
 from superjwt.utils import urlsafe_b64encode
 
 
-UTC = timezone.utc
 SECRET_KEY = "test-secret-key-32-bytes-long!!!"
 NOW = int(datetime.now(UTC).timestamp())
 

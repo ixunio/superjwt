@@ -1,6 +1,6 @@
 """An option of ValidationConfig never removes a check that was not mentioned."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -23,7 +23,7 @@ from superjwt.exceptions import (
 
 
 SECRET_KEY = "test-secret-key-32-bytes-long!!!"
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 HOUR = timedelta(hours=1)
 
 OPTIONS = [
