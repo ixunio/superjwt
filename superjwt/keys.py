@@ -339,7 +339,7 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
 
         try:
             loaded_key = serialization.load_pem_private_key(
-                private_key, password=None, backend=default_backend()
+                private_key.strip(), password=None, backend=default_backend()
             )
 
             if not isinstance(loaded_key, self.private_key_types):
@@ -358,7 +358,7 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
 
         try:
             loaded_key = serialization.load_pem_public_key(
-                public_key, backend=default_backend()
+                public_key.strip(), backend=default_backend()
             )
 
             if not isinstance(loaded_key, self.public_key_types):
