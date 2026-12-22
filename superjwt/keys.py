@@ -479,6 +479,20 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
             )
         return self._public_key_obj
 
+    @property
+    def has_private_part(self) -> bool:
+        return self._private_key_obj is not None
+
+    def get_public_key(self) -> Self:
+        """Make a key that only has the public part of this one, for verifying tokens."""
+        key = type(self)()
+        key._public_key_obj = self._get_or_derive_public_key()
+        key.public_key = self.public_key or self.export_public_key_pem()
+        key.allow_weak = self.allow_weak
+        key.kid = self.kid
+        key.alg = self.alg
+        return key
+
     def _get_or_derive_public_key(self) -> PublicKeyType:
         """Get the public part of the key, also when only its private part was loaded."""
         if self._public_key_obj is None and self._private_key_obj is not None:

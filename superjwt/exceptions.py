@@ -1,7 +1,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from superjwt.utils import pydantic_validation_errors_to_str
+from superjwt.utils import pydantic_validation_errors_to_str, trim_str
 
 
 class SecurityWarning(UserWarning):
@@ -75,6 +75,21 @@ class AlgorithmMismatchError(InvalidHeadersError):
     does not match the expected registered algorithms."""
 
     error = "Algorithm mismatch in header"
+
+
+class UnknownKeyError(InvalidTokenError):
+    """Raised when a token names a key that is not in the set, or names none while the set
+    has several. The name is in the attribute 'kid': it comes from the token, unverified."""
+
+    error = "Token was signed with an unknown key"
+
+    def __init__(self, kid: str | None = None):
+        self.kid = kid
+        super().__init__(
+            "Token does not name its key with a 'kid', and there are several keys"
+            if kid is None
+            else f"Token was signed with an unknown key {trim_str(kid, 64)!r}"
+        )
 
 
 class InvalidPayloadError(InvalidTokenError):

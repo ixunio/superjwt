@@ -13,8 +13,10 @@ from superjwt.jws import (
     extract_parts,
     jws_decode,
     jws_encode,
+    read_key_id,
 )
 from superjwt.keys import Key
+from superjwt.keyset import KeySet
 from superjwt.shared import Alg
 from superjwt.utils import as_bytes, dump_json_object
 from superjwt.validations import (
@@ -161,6 +163,51 @@ def decode(
         raise ClaimsValidationError(validation_errors=e.errors()) from e
 
     return claims_pydantic
+
+
+def decode_with_key_set(
+    compact: bytes | str,
+    keys: KeySet,
+    *,
+    validation: type[JWTBaseModel]
+    | ValidationConfig
+    | Validation.Flags
+    | None = Validation.DEFAULT,
+    headers_validation: type[JOSEHeader]
+    | ValidationConfig
+    | Validation.Flags
+    | None = Validation.DEFAULT,
+    with_detached_payload: JWTBaseModel | dict[str, Any] | bytes | str | None = None,
+) -> JWTBaseModel:
+    """Decode a JWT token with the key of a set that its 'kid' header names.
+
+    The token only names the key. The algorithm is the one of the key, and a key or an
+    address of keys written in the token (the 'jwk', 'jku', 'x5c' and 'x5u' headers) is
+    never used.
+
+    Args:
+        compact (bytes | str): The JWT compact token to decode.
+        keys (KeySet): The keys that you trust for this token.
+        validation: See decode().
+        headers_validation: See decode().
+        with_detached_payload: See decode().
+
+    Returns:
+        JWTBaseModel: the claims, in an instance of the model used to validate them.
+
+    Raises:
+        UnknownKeyError: the key is not in the set. With keys that someone else publishes,
+            this is when to read them again, but not too often: anyone can write any 'kid'.
+    """
+    key, algorithm = keys.find(read_key_id(compact))
+    return decode(
+        compact,
+        key,
+        algorithm,
+        validation=validation,
+        headers_validation=headers_validation,
+        with_detached_payload=with_detached_payload,
+    )
 
 
 def detached_payload_as_bytes(

@@ -46,6 +46,9 @@ def jws_encode(
 
     segments = []
 
+    if key.kid is not None:
+        headers = add_key_id(headers, key.kid, jws_algorithm)
+
     if headers is None:
         segments.append(jws_algorithm.default_encoded_headers)
     else:
@@ -132,6 +135,33 @@ def jws_decode(
     # nothing is read from the payload before this point, and what is read is what was
     # signed, for a detached payload too
     return decode_raw_payload(encoded_payload)
+
+
+def add_key_id(
+    headers: JOSEHeader | dict[str, Any] | None,
+    kid: str,
+    jws_algorithm: BaseJWSAlgorithm[Key],
+) -> JOSEHeader | dict[str, Any]:
+    """Name the key in the headers, unless they already name one."""
+    if headers is None:
+        return {"alg": jws_algorithm.name, "typ": "JWT", "kid": kid}
+    if isinstance(headers, dict):
+        return headers if "kid" in headers else {**headers, "kid": kid}
+    if isinstance(headers, JOSEHeader) and headers.kid is None:
+        return headers.model_copy(update={"kid": kid})
+    return headers
+
+
+def read_key_id(compact: bytes | str) -> str | None:
+    """Get the 'kid' of a token that is not verified yet."""
+    check_compact_size(compact)
+    encoded_headers, _, _ = extract_parts(compact_as_bytes(compact))
+    headers = decode_raw_headers(encoded_headers)
+    if "kid" not in headers:
+        return None
+    if not isinstance(headers["kid"], str):
+        raise InvalidHeadersError("'kid' header must be a text")
+    return headers["kid"]
 
 
 def compact_as_bytes(compact: bytes | str) -> bytes:

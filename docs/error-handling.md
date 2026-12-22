@@ -13,6 +13,7 @@ graph LR
     ITE --> SVFE["SignatureVerificationError"]
     ITE --> SEE["SizeExceededError"]
     ITE --> IHE["InvalidHeadersError"]
+    ITE --> UKE["UnknownKeyError"]
     ITE --> IPE["InvalidPayloadError"]
     
     IHE --> HVE["HeadersValidationError"]
@@ -37,6 +38,7 @@ SuperJWTError
 │     ├──── InvalidHeadersError
 │     │     ├──── HeadersValidationError
 │     │     └──── AlgorithmMismatchError
+│     ├──── UnknownKeyError
 │     └── InvalidPayloadError
 │         └──── ClaimsValidationError
 │               ├──── TokenExpiredError
@@ -221,6 +223,35 @@ try:
 except AlgorithmMismatchError as e:
     print(e)
     #> JWS algorithm 'HS512' does not match expected 'HS256'
+```
+///
+
+---
+
+### `UnknownKeyError`
+<small>*inherits from `InvalidTokenError`*</small>
+
+Raised by `decode_with_key_set()` when the `kid` of the token is not in the [key set](algorithms.md#key-sets-and-key-rotation), or when the token has no `kid` and the set has several keys. The name is in the attribute `kid`. It comes from a token that is not verified: anyone can write anything there.
+
+/// details | Code Example
+    type: example
+
+```python
+from superjwt import Alg, ECKey, KeySet, decode_with_key_set, encode
+from superjwt.exceptions import UnknownKeyError
+
+key = ECKey.generate("P-256")
+key.kid = "2026-11"
+other_key = ECKey.generate("P-256")
+other_key.kid = "2026-12"
+
+compact = encode({"sub": "user"}, other_key, Alg.ES256)
+
+try:
+    decode_with_key_set(compact, KeySet([key]))
+except UnknownKeyError as e:
+    print(e)
+    #> Token was signed with an unknown key '2026-12'
 ```
 ///
 

@@ -405,3 +405,65 @@ A key keeps three rules from its JWK, which you can also set on a key that comes
 - `key.key_ops`: `["sign"]` or `["verify"]` for a key that must only do one of them
 
 `import_jwk()` raises an [`InvalidKeyError`](error-handling.md#invalidkeyerror) for a key that is not for signatures, that has a missing or wrong member, or whose public part does not match its private part. The certificates of a JWK (`x5c`, `x5u`) are ignored.
+
+---
+
+## Key Sets and Key Rotation
+
+With several keys, each key has a name, its `kid`, and each token says in its headers which key signed it. `decode_with_key_set()` finds the key in a set that you trust:
+
+```python
+from superjwt import Alg, KeySet, OKPKey, decode_with_key_set, encode
+
+old_key = OKPKey.generate("Ed25519")
+old_key.kid = "2026-11"
+new_key = OKPKey.generate("Ed25519")
+new_key.kid = "2026-12"
+
+# encode() writes the 'kid' of the key in the headers
+compact = encode({"sub": "user"}, new_key, Alg.Ed25519)
+
+# tokens signed with the old key are valid until you remove it from the set
+keys = KeySet([new_key, old_key])
+claims = decode_with_key_set(compact, keys)
+
+# what you publish for the services that verify your tokens, without any private part
+print(keys.to_jwks())
+#> {'keys': [{'kty': 'OKP', 'crv': 'Ed25519', 'x': '...', 'kid': '2026-12', ...}, ...]}
+```
+
+A token only chooses a key by its name. The algorithm is the one of the key, not the one that the token asks for, so set `key.alg` on RSA keys and HMAC secrets, which fit several. A key or an address written in the token (`jwk`, `jku`, `x5c`, `x5u`) is never used. A token without `kid` is only accepted if the set has a single key.
+
+### The Published Keys of an Identity Provider
+
+Google, Microsoft, GitHub and others publish their public keys as a JWKS ([RFC 7517](https://www.rfc-editor.org/rfc/rfc7517#section-5)). SuperJWT reads the document but does not download it: use the HTTP client of your application.
+
+```python
+from typing import Literal
+
+import httpx
+from superjwt import Alg, JWTClaims, JWTDatetimeInt, KeySet, decode_with_key_set
+
+CLIENT_ID = "your-client-id"
+
+
+class GoogleClaims(JWTClaims):
+    iss: Literal["https://accounts.google.com"]
+    aud: Literal["your-client-id"]
+    sub: str
+    exp: JWTDatetimeInt
+
+
+response = httpx.get("https://www.googleapis.com/oauth2/v3/certs", timeout=5)
+response.raise_for_status()
+keys = KeySet.from_jwks(response.text, algorithms=[Alg.RS256])
+
+claims = decode_with_key_set(compact, keys, validation=GoogleClaims)
+```
+
+- **Give the algorithms** that this provider uses, and only them.
+- **Always verify `iss` and `aud`**. The same keys sign the tokens of all the applications of the provider.
+- **Keep the set** as long as the `Cache-Control` header of the response allows. When a token raises an [`UnknownKeyError`](error-handling.md#unknownkeyerror), the provider may have a new key: download the set again, but at most once a minute, because anyone can send you a token with a random `kid`.
+- **Never take the address of the keys from a token.** Write it in your configuration, or read it from the `jwks_uri` of the provider's discovery document.
+- A key that cannot be used is left out: `keys.skipped` tells which ones and why. This is the case of a key for another algorithm or for encryption, a weak key, a secret, and of all the keys that share the same `kid`.
+
