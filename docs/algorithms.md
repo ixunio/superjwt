@@ -370,3 +370,38 @@ openssl pkey -pubout -in private_key_ed448.pem -out public_key_ed448.pem
 ///
 
 ///
+
+---
+
+## JSON Web Keys (JWK)
+
+A JWK is a key written in JSON ([RFC 7517](https://www.rfc-editor.org/rfc/rfc7517)). `import_jwk()` reads one, given as a `dict` or as its JSON text, and `export_jwk()` writes one:
+
+```python
+from superjwt import Alg, OKPKey, decode, encode, export_jwk, import_jwk, jwk_thumbprint
+
+key = OKPKey.generate("Ed25519")
+key.kid = jwk_thumbprint(key)  # a name that only depends on the key (RFC 7638)
+
+public_jwk = export_jwk(key)
+print(public_jwk)
+#> {
+#>     'kty': 'OKP', 'crv': 'Ed25519', 'x': 'hYd3QyBrwT6xlGm...',
+#>     'kid': 'Zpq8vJ0YzGvEX1f...', 'alg': 'Ed25519', 'use': 'sig'
+#> }
+
+compact = encode({"sub": "user"}, key, Alg.Ed25519)
+claims = decode(compact, import_jwk(public_jwk), Alg.Ed25519)
+```
+
+/// warning | The private part
+`export_jwk()` only writes the public part of a key. With `private=True` it writes the whole key: keep this result as safe as a PEM private key. An HMAC secret has no public part, so it is only written with `private=True`.
+///
+
+A key keeps three rules from its JWK, which you can also set on a key that comes from PEM:
+
+- `key.alg`: the only algorithm that the key can be used with. Choose one for your RSA keys, which fit six algorithms
+- `key.kid`: the name of the key
+- `key.key_ops`: `["sign"]` or `["verify"]` for a key that must only do one of them
+
+`import_jwk()` raises an [`InvalidKeyError`](error-handling.md#invalidkeyerror) for a key that is not for signatures, that has a missing or wrong member, or whose public part does not match its private part. The certificates of a JWK (`x5c`, `x5u`) are ignored.

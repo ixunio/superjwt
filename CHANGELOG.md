@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### New (✨)
+
+*Algorithm & Key*
+
+- `import_jwk()` and `export_jwk()` read and write a key as a JWK (RFC 7517), and `jwk_thumbprint()` computes its thumbprint (RFC 7638)
+- A key can be limited to one algorithm with `key.alg`, or to signing or verifying with `key.key_ops`, and have a name, `key.kid`
+
 ### Changes (♻️)
 
 *JWT & Validation*

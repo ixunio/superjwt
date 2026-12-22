@@ -16,6 +16,7 @@ from superjwt.utils import (
     is_jwk_format,
     is_pem_format,
     is_ssh_key,
+    trim_str,
 )
 
 
@@ -27,9 +28,71 @@ class Key(ABC):
     # set by the caller, for a key that cannot be replaced yet
     allow_weak: bool = False
 
+    _kid: str | None = None
+    _alg: str | None = None
+    _key_ops: frozenset[str] | None = None
+
     def __init__(self):
         self.private_key = b""
         self.public_key = b""
+
+    @property
+    def kid(self) -> str | None:
+        """The name of the key, for a token to say with which key it was signed."""
+        return self._kid
+
+    @kid.setter
+    def kid(self, kid: str | None) -> None:
+        if kid is not None and not isinstance(kid, str):
+            raise InvalidKeyError("Key ID 'kid' must be a text")
+        self._kid = kid
+
+    @property
+    def alg(self) -> str | None:
+        """The only algorithm that the key can be used with, if it was chosen."""
+        return self._alg
+
+    @alg.setter
+    def alg(self, alg: str | None) -> None:
+        if alg is None:
+            self._alg = None
+            return
+        for name in self._get_fitting_algorithms():
+            if name == alg:
+                self._alg = name
+                return
+        shown = trim_str(alg, 16) if isinstance(alg, str) else type(alg)
+        raise InvalidKeyError(f"Algorithm '{shown}' cannot be used with this key")
+
+    @property
+    def key_ops(self) -> frozenset[str] | None:
+        """What the key can be used for, "sign" or "verify". Both if it is None."""
+        return self._key_ops
+
+    @key_ops.setter
+    def key_ops(
+        self, key_ops: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None
+    ) -> None:
+        if key_ops is None:
+            self._key_ops = None
+            return
+        if (
+            not isinstance(key_ops, (list, tuple, set, frozenset))
+            or not all(isinstance(operation, str) for operation in key_ops)
+            or len(set(key_ops)) != len(key_ops)
+        ):
+            raise InvalidKeyError("'key_ops' must be a list of different texts")
+        if {"sign", "verify"}.isdisjoint(key_ops):
+            raise InvalidKeyError("Key is not for signatures, as its 'key_ops' show")
+        self._key_ops = frozenset(key_ops)
+
+    @property
+    def usable_algorithms(self) -> tuple[str, ...]:
+        """The names of the algorithms that the key can be used with."""
+        return self._get_fitting_algorithms() if self._alg is None else (self._alg,)
+
+    def _get_fitting_algorithms(self) -> tuple[str, ...]:
+        return self.algorithms
 
     @classmethod
     @abstractmethod
@@ -214,6 +277,13 @@ class OctKey(SymmetricKey):
     name = "oct"
     description = "Octet sequence key for HMAC algorithms"
     algorithms = ("HS256", "HS384", "HS512")
+
+    def _get_fitting_algorithms(self) -> tuple[str, ...]:
+        if self.allow_weak:
+            return self.algorithms
+        return tuple(
+            name for name in self.algorithms if len(self.private_key) * 8 >= int(name[2:])
+        )
 
     @classmethod
     def generate(cls, key_size: int = 32, *, human_readable: bool = True) -> Self:
@@ -409,6 +479,12 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
             )
         return self._public_key_obj
 
+    def _get_or_derive_public_key(self) -> PublicKeyType:
+        """Get the public part of the key, also when only its private part was loaded."""
+        if self._public_key_obj is None and self._private_key_obj is not None:
+            return self._derive_public_key_from_private()[0]
+        return self._get_public_key()
+
     def export_private_key_pem(self) -> bytes:
         """Export the private key as PEM-encoded PKCS8 format.
 
@@ -430,9 +506,7 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
         Returns:
             bytes: The public key in PEM format (SubjectPublicKeyInfo)
         """
-        if self._public_key_obj is None and self._private_key_obj is not None:
-            return self._derive_public_key_from_private()[1]
-        public_key_obj = self._get_public_key()
+        public_key_obj = self._get_or_derive_public_key()
         return public_key_obj.public_bytes(
             encoding=serialization.Encoding.PEM,
             format=serialization.PublicFormat.SubjectPublicKeyInfo,
@@ -500,6 +574,16 @@ class ECKey(AsymmetricKey["ec.EllipticCurvePrivateKey", "ec.EllipticCurvePublicK
         "secp256k1, secp384r1 (P-384), and secp521r1 (P-521)"
     )
     algorithms = ("ES256", "ES256K", "ES384", "ES512")
+    _ALGORITHM_BY_CURVE: ClassVar[dict[str, str]] = {
+        "secp256r1": "ES256",
+        "secp256k1": "ES256K",
+        "secp384r1": "ES384",
+        "secp521r1": "ES512",
+    }
+
+    def _get_fitting_algorithms(self) -> tuple[str, ...]:
+        algorithm = self._ALGORITHM_BY_CURVE.get(self.curve_name)
+        return () if algorithm is None else (algorithm,)
 
     @classmethod
     def generate(
@@ -636,6 +720,12 @@ class OKPKey(
     name = "OKP"
     description = "Octet Key Pair for EdDSA algorithms (Ed25519, Ed448)"
     algorithms = ("Ed25519", "Ed448")
+
+    def _get_fitting_algorithms(self) -> tuple[str, ...]:
+        is_ed25519 = isinstance(
+            self._get_or_derive_public_key(), ed25519.Ed25519PublicKey
+        )
+        return ("Ed25519",) if is_ed25519 else ("Ed448",)
 
     @classmethod
     def generate(cls, curve: Literal["Ed25519", "Ed448"]) -> Self:

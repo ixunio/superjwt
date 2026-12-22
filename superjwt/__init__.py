@@ -1,4 +1,5 @@
 from superjwt._version import __version__
+from superjwt.jwk import export_jwk, import_jwk, jwk_thumbprint
 from superjwt.jws import JWSToken
 from superjwt.jwt import decode, encode, inspect
 from superjwt.keys import ECKey, OctKey, OKPKey, RSAKey
@@ -31,6 +32,9 @@ __all__ = [
     "__version__",
     "decode",
     "encode",
+    "export_jwk",
+    "import_jwk",
     "inspect",
+    "jwk_thumbprint",
     "set_max_token_bytes",
 ]

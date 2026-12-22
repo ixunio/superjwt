@@ -45,6 +45,15 @@ class BaseJWSAlgorithm(ABC, Generic[KeyType]):
     @abstractmethod
     def check_key(self, key: KeyType) -> None: ...
 
+    def check_key_use(self, key: KeyType, operation: Literal["sign", "verify"]) -> None:
+        self.check_key(key)
+        if key.alg is not None and key.alg != self.name:
+            raise InvalidKeyError(
+                f"Key can only be used with '{key.alg}', not with '{self.name}'"
+            )
+        if key.key_ops is not None and operation not in key.key_ops:
+            raise InvalidKeyError(f"Key cannot be used to {operation}: see its 'key_ops'")
+
     @abstractmethod
     def sign(self, data: bytes, key: KeyType) -> bytes: ...
 
@@ -90,14 +99,14 @@ class HMACAlgorithm(BaseJWSAlgorithm[OctKey]):
             )
 
     def sign(self, data: bytes, key: OctKey) -> bytes:
-        self.check_key(key)
+        self.check_key_use(key, "sign")
 
         h = hmac.HMAC(key.private_key, self.hash_algorithm)
         h.update(data)
         return h.finalize()
 
     def verify(self, data: bytes, signature: bytes, key: OctKey) -> bool:
-        self.check_key(key)
+        self.check_key_use(key, "verify")
 
         h = hmac.HMAC(key.private_key, self.hash_algorithm)
         h.update(data)
@@ -139,14 +148,14 @@ class RSAAlgorithm(AsymmetricJWSAlgorithm[RSAKey]):
 
     def sign(self, data: bytes, key: RSAKey) -> bytes:
         """Sign data using RSA private key."""
-        self.check_key(key)
+        self.check_key_use(key, "sign")
 
         private_key = key._get_private_key()
         return private_key.sign(data, self.padding, self.hash_algorithm)
 
     def verify(self, data: bytes, signature: bytes, key: RSAKey) -> bool:
         """Verify signature using RSA public key."""
-        self.check_key(key)
+        self.check_key_use(key, "verify")
 
         public_key = key._get_public_key()
         try:
@@ -209,7 +218,7 @@ class ECDSAAlgorithm(AsymmetricJWSAlgorithm[ECKey]):
                     )
 
     def sign(self, data: bytes, key: ECKey) -> bytes:
-        self.check_key(key)
+        self.check_key_use(key, "sign")
 
         # Encode r and s as raw bytes for JWT format
         private_key = key._get_private_key()
@@ -219,7 +228,7 @@ class ECDSAAlgorithm(AsymmetricJWSAlgorithm[ECKey]):
         return encode_integer(r, size) + encode_integer(s, size)
 
     def verify(self, data: bytes, signature: bytes, key: ECKey) -> bool:
-        self.check_key(key)
+        self.check_key_use(key, "verify")
 
         # Verify signature has correct length
         key_size = key.curve_key_size
@@ -278,13 +287,13 @@ class EdDSAAlgorithm(AsymmetricJWSAlgorithm[OKPKey]):
                     )
 
     def sign(self, data: bytes, key: OKPKey) -> bytes:
-        self.check_key(key)
+        self.check_key_use(key, "sign")
 
         private_key = key._get_private_key()
         return private_key.sign(data)
 
     def verify(self, data: bytes, signature: bytes, key: OKPKey) -> bool:
-        self.check_key(key)
+        self.check_key_use(key, "verify")
 
         public_key = key._get_public_key()
         try:
