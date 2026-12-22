@@ -10,6 +10,8 @@
 
 &#x22D9; Handle SuperJWT **exceptions** in your code to catch tampering attempts or claims alignment issues, see [Error Handling](error-handling.md#exceptions).
 
+&#x22D9; **Revoke** a token by its `'jti'` claim, not by the text of the token. With an ECDSA algorithm (ES256, ES384...), anyone can write a second valid signature from the first one.
+
 &#x22D9; Keep **secrets secure** by storing them in secret management systems / environment variables.
 
 ---

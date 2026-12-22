@@ -14,6 +14,7 @@
 
 - Every malformed token now raises a `SuperJWTError`. A lone surrogate in `'alg'` raised `UnicodeEncodeError`, a very nested JSON could raise `RecursionError`, and headers without a usable `'alg'` raised `AttributeError` or `TypeError` when their validation was disabled
 - **(breaking)** The JSON of a token is only read as UTF-8, and `NaN`, `Infinity` and a lone surrogate are refused in it
+- **(breaking)** `=` is refused at the end of the segments of a token. The same token could be written in several ways, which defeats a list of revoked tokens kept by text
 
 *Algorithm & Key*
 

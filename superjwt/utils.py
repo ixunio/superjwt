@@ -61,7 +61,12 @@ def parse_json_object(data: bytes) -> dict[str, Any]:
 
 
 def urlsafe_b64decode(s: bytes) -> bytes:
-    if b"+" in s or b"/" in s:
+    """Decode the only spelling of Base64url that a token can use (RFC 7515, section 2).
+
+    Padding is refused. With it, one token could be written in several ways, and a list of
+    revoked tokens would only know one of them.
+    """
+    if b"+" in s or b"/" in s or b"=" in s:
         raise binascii.Error
 
     pad = -len(s) % 4
