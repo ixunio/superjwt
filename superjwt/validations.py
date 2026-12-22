@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum
 from inspect import isclass
-from typing import Annotated, Any
+from typing import Annotated, Any, Final, Generic, Literal, TypeVar, overload
 
 from pydantic import (
     BaseModel,
@@ -430,6 +430,9 @@ class JWTClaims(JWTClaimsModel):
         return self.model_copy(update={"exp": exp_time})
 
 
+ModelT = TypeVar("ModelT", bound=JWTBaseModel)
+
+
 def construct_unvalidated(
     model: type[JWTBaseModel], data: dict[str, Any]
 ) -> JWTBaseModel:
@@ -447,18 +450,55 @@ def construct_unvalidated(
     return instance
 
 
-class ValidationConfig:
+class ValidationConfig(Generic[ModelT]):
     """JWT validation configuration (immutable from library perspective).
 
     Without a model, the default one is used: JWTClaims for claims, JOSEHeader for headers.
     To check nothing but the signature, use Validation.DISABLE.
     """
 
+    # for type checkers: decode() returns an instance of the model
+    @overload
+    def __init__(
+        self: "ValidationConfig[JWTBaseModel]",
+        *,
+        enabled: Literal[False],
+        model: type[JWTBaseModel] | None = None,
+        forward_pydantic_model: bool = True,
+        now: datetime | None = None,
+        leeway: float | None = None,
+        allow_future_iat: bool | None = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(
+        self: "ValidationConfig[JWTClaims]",
+        *,
+        enabled: bool = True,
+        model: None = None,
+        forward_pydantic_model: bool = True,
+        now: datetime | None = None,
+        leeway: float | None = None,
+        allow_future_iat: bool | None = None,
+    ) -> None: ...
+
+    @overload
     def __init__(
         self,
         *,
         enabled: bool = True,
-        model: type[JWTBaseModel] | None = None,
+        model: type[ModelT],
+        forward_pydantic_model: bool = True,
+        now: datetime | None = None,
+        leeway: float | None = None,
+        allow_future_iat: bool | None = None,
+    ) -> None: ...
+
+    def __init__(
+        self,
+        *,
+        enabled: bool = True,
+        model: type[Any] | None = None,
         forward_pydantic_model: bool = True,
         now: datetime | None = None,
         leeway: float | None = None,
@@ -479,7 +519,7 @@ class ValidationConfig:
             check_leeway(leeway)
 
         self.enabled = enabled
-        self.model = model
+        self.model: type[JWTBaseModel] | None = model
         self.forward_pydantic_model = forward_pydantic_model
         self.now = now
         self.leeway = leeway
@@ -494,8 +534,8 @@ class Validation:
         DEFAULT = "default"
         DISABLE = "disable"
 
-    DEFAULT = Flags.DEFAULT
-    DISABLE = Flags.DISABLE
+    DEFAULT: Final = Flags.DEFAULT
+    DISABLE: Final = Flags.DISABLE
 
     def __init__(
         self,
@@ -603,7 +643,7 @@ class Validation:
     def get(
         cls,
         data: JWTBaseModel | dict[str, Any],
-        validation: type[JWTBaseModel] | ValidationConfig | str | None,
+        validation: "ClaimsValidation | HeadersValidation",
         default_validation: type[JWTBaseModel],
         fallback_model: type[JWTBaseModel] = JWTBaseModel,
         own_claims: JWTBaseModel | None = None,
@@ -688,3 +728,7 @@ class Validation:
             leeway=leeway,
             allow_future_iat=allow_future_iat,
         )
+
+
+ClaimsValidation = type[JWTBaseModel] | ValidationConfig[Any] | Validation.Flags | None
+HeadersValidation = type[JOSEHeader] | ValidationConfig[Any] | Validation.Flags | None

@@ -1,4 +1,5 @@
 from enum import Enum
+from typing import Any
 
 from typing_extensions import Self
 
@@ -37,7 +38,7 @@ def get_max_token_bytes() -> int:
     return MAX_TOKEN_BYTES
 
 
-ALGORITHMS: dict[str, BaseJWSAlgorithm | None] = {
+ALGORITHMS: dict[str, BaseJWSAlgorithm[Any] | None] = {
     # frequently used
     "HS256": HS256Algorithm(),
     "Ed25519": Ed25519Algorithm(),
@@ -97,11 +98,11 @@ class Alg(str, Enum):
     Ed25519 = "Ed25519"
     Ed448 = "Ed448"
 
-    def get_instance(self) -> BaseJWSAlgorithm:
+    def get_instance(self) -> BaseJWSAlgorithm[Any]:
         return get_cached_algorithm(self.value)
 
     @classmethod
-    def get_algorithm(cls, algorithm: Self | str) -> BaseJWSAlgorithm:
+    def get_algorithm(cls, algorithm: Self | str) -> BaseJWSAlgorithm[Any]:
         if isinstance(algorithm, cls):
             instance = algorithm.get_instance()
             return instance
@@ -116,7 +117,7 @@ class Alg(str, Enum):
 VALID_ALGORITHMS = Alg.__members__.keys()
 
 
-def get_cached_algorithm(algorithm_name: str) -> BaseJWSAlgorithm:
+def get_cached_algorithm(algorithm_name: str) -> BaseJWSAlgorithm[Any]:
     """Get a cached algorithm instance by name."""
     if algorithm_name not in ALGORITHMS:
         raise InvalidAlgorithmError(

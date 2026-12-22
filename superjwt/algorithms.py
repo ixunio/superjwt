@@ -312,7 +312,7 @@ class HS256Algorithm(HMACAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJIUzI1NiJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA256())
 
 
@@ -322,7 +322,7 @@ class HS384Algorithm(HMACAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJIUzM4NCIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJIUzM4NCJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA384())
 
 
@@ -332,7 +332,7 @@ class HS512Algorithm(HMACAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJIUzUxMiJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA512())
 
 
@@ -342,7 +342,7 @@ class RS256Algorithm(RSAPKCS1v15Algorithm):
     default_encoded_headers = b"eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJSUzI1NiJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA256())
 
 
@@ -352,7 +352,7 @@ class RS384Algorithm(RSAPKCS1v15Algorithm):
     default_encoded_headers = b"eyJhbGciOiJSUzM4NCIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJSUzM4NCJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA384())
 
 
@@ -362,7 +362,7 @@ class RS512Algorithm(RSAPKCS1v15Algorithm):
     default_encoded_headers = b"eyJhbGciOiJSUzUxMiIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJSUzUxMiJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA512())
 
 
@@ -372,7 +372,7 @@ class PS256Algorithm(RSAPSSAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJQUzI1NiIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJQUzI1NiJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA256())
 
 
@@ -382,7 +382,7 @@ class PS384Algorithm(RSAPSSAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJQUzM4NCIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJQUzM4NCJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA384())
 
 
@@ -392,7 +392,7 @@ class PS512Algorithm(RSAPSSAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJQUzUxMiIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJQUzUxMiJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA512())
 
 
@@ -402,7 +402,7 @@ class ES256Algorithm(ECDSAAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJFUzI1NiJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA256(), ec.SECP256R1)
 
 
@@ -412,7 +412,7 @@ class ES256KAlgorithm(ECDSAAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJFUzI1NksiLCJ0eXAiOiJKV1QifQ"
     default_encoded_headers_without_typ = b"eyJhbGciOiJFUzI1NksifQ"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA256(), ec.SECP256K1)
 
 
@@ -422,7 +422,7 @@ class ES384Algorithm(ECDSAAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJFUzM4NCIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJFUzM4NCJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA384(), ec.SECP384R1)
 
 
@@ -432,7 +432,7 @@ class ES512Algorithm(ECDSAAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJFUzUxMiIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJFUzUxMiJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(hashes.SHA512(), ec.SECP521R1)
 
 
@@ -442,7 +442,7 @@ class Ed25519Algorithm(EdDSAAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJFZDI1NTE5IiwidHlwIjoiSldUIn0"
     default_encoded_headers_without_typ = b"eyJhbGciOiJFZDI1NTE5In0"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(ed25519.Ed25519PrivateKey, ed25519.Ed25519PublicKey)
 
 
@@ -452,5 +452,5 @@ class Ed448Algorithm(EdDSAAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJFZDQ0OCIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJFZDQ0OCJ9"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(ed448.Ed448PrivateKey, ed448.Ed448PublicKey)

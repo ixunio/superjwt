@@ -10,12 +10,17 @@
 - A key can be limited to one algorithm with `key.alg`, or to signing or verifying with `key.key_ops`, and have a name, `key.kid`
 - `KeySet` holds several keys, for key rotation or for the keys that an identity provider publishes as a JWKS, and `decode_with_key_set()` verifies a token with the one that its `'kid'` names
 
+*JWT & Validation*
+
+- The package has a `py.typed` marker, so type checkers use its annotations
+
 ### Changes (♻️)
 
 *JWT & Validation*
 
 - **(breaking)** The text of `ClaimsValidationError` and `HeadersValidationError` no longer contains the values that were refused, which can be personal data. They are in the new `validation_errors` attribute
 - `encode()` writes the `'kid'` of the key in the headers, when the key has one and the headers do not
+- `decode()` is typed: a type checker knows that the claims are an instance of the model given in `validation`, or of `JWTClaims`
 
 *Algorithm & Key*
 

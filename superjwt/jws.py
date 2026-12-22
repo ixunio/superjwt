@@ -23,10 +23,10 @@ from superjwt.utils import (
     urlsafe_b64encode,
 )
 from superjwt.validations import (
+    HeadersValidation,
     JOSEHeader,
     Operation,
     Validation,
-    ValidationConfig,
 )
 
 
@@ -36,10 +36,7 @@ def jws_encode(
     key: Key | bytes | str,
     jws_algorithm: BaseJWSAlgorithm[Key],
     *,
-    headers_validation: type[JOSEHeader]
-    | ValidationConfig
-    | Validation.Flags
-    | None = Validation.DEFAULT,
+    headers_validation: HeadersValidation = Validation.DEFAULT,
     detach_payload: bool = False,
 ) -> bytes:
     key = prepare_signing_key(key, jws_algorithm)
@@ -91,10 +88,7 @@ def jws_decode(
     key: Key | bytes | str,
     jws_algorithm: BaseJWSAlgorithm[Key],
     *,
-    headers_validation: type[JOSEHeader]
-    | ValidationConfig
-    | Validation.Flags
-    | None = Validation.DEFAULT,
+    headers_validation: HeadersValidation = Validation.DEFAULT,
     with_detached_payload: bytes | None = None,
 ) -> dict[str, Any]:
     check_compact_size(compact)
@@ -245,7 +239,7 @@ def decode_raw_signature(encoded_signature: bytes) -> bytes:
 
 def get_headers_validation(
     headers: JOSEHeader | dict[str, Any],
-    headers_validation: type[JOSEHeader] | ValidationConfig | Validation.Flags | None,
+    headers_validation: HeadersValidation,
 ) -> Validation:
     validation = Validation.get(headers, headers_validation, JOSEHeader, JOSEHeader)
     if not issubclass(validation.model, JOSEHeader):
@@ -255,7 +249,7 @@ def get_headers_validation(
 
 def validate_headers_and_algorithm(
     headers: dict[str, Any],
-    headers_validation: type[JOSEHeader] | ValidationConfig | Validation.Flags | None,
+    headers_validation: HeadersValidation,
     jws_algorithm: BaseJWSAlgorithm[Key],
 ) -> None:
     validation = get_headers_validation(headers, headers_validation)
@@ -321,12 +315,12 @@ class JWSToken(BaseModel):
     encoded_payload: bytes = b""
     encoded_signature: bytes = b""
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def signing_input(self) -> bytes:
         return b".".join((self.encoded_headers, self.encoded_payload))
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def compact(self) -> bytes:
         return b".".join(

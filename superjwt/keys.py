@@ -2,7 +2,7 @@ import base64
 import secrets
 import warnings
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, ClassVar, Generic, Literal, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Literal, TypeVar, cast
 
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.backends import default_backend
@@ -32,7 +32,7 @@ class Key(ABC):
     _alg: str | None = None
     _key_ops: frozenset[str] | None = None
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.private_key = b""
         self.public_key = b""
 
@@ -120,7 +120,7 @@ class Key(ABC):
 
     @classmethod
     @abstractmethod
-    def generate(cls, *args: object) -> Self:
+    def generate(cls, *args: Any, **kwargs: Any) -> Self:
         """Generate a new Key instance."""
         raise NotImplementedError(
             f"{cls.__name__} must implement generate()"
@@ -251,9 +251,15 @@ class SymmetricKey(Key):
     def import_verifying_key(cls, key: bytes | str, *, allow_weak: bool = False) -> Self:
         return cls.import_key(key, allow_weak=allow_weak)
 
-    def _prepare_key(self, secret_key: bytes, _, __) -> None:
-        if _ is not None:
+    def _prepare_key(
+        self,
+        private_key: bytes | None = None,
+        public_key: bytes | None = None,
+        derive_public_key: bool = True,
+    ) -> None:
+        if public_key is not None:
             raise SuperJWTError("Symmetric key should not have a public key component")
+        secret_key = private_key or b""
         if is_asymmetric_key(secret_key):
             raise InvalidKeyError(
                 "The specified key is an asymmetric key or x509 certificate and"
@@ -329,7 +335,7 @@ else:  # pragma: no cover
 class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
     """Base class for asymmetric key types (RSA, EC, OKP)."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
         self._private_key_obj: PrivateKeyType | None = None
@@ -632,7 +638,7 @@ class ECKey(AsymmetricKey["ec.EllipticCurvePrivateKey", "ec.EllipticCurvePublicK
 
         # Map string names to curve instances
         if isinstance(curve, str):
-            curve_map = {
+            curve_map: dict[str, ec.EllipticCurve] = {
                 # by curve names
                 "P-256": ec.SECP256R1(),
                 "secp256r1": ec.SECP256R1(),
@@ -658,9 +664,7 @@ class ECKey(AsymmetricKey["ec.EllipticCurvePrivateKey", "ec.EllipticCurvePublicK
                 "curve must be an instance of EllipticCurve or a valid curve name"
             )
 
-        private_key_obj = ec.generate_private_key(
-            cast("ec.EllipticCurve", curve), default_backend()
-        )
+        private_key_obj = ec.generate_private_key(curve, default_backend())
 
         private_key_pem = private_key_obj.private_bytes(
             encoding=serialization.Encoding.PEM,
@@ -749,6 +753,7 @@ class OKPKey(
             curve: The EdDSA curve to use: "Ed25519" or "Ed448".
         """
 
+        private_key_obj: ed25519.Ed25519PrivateKey | ed448.Ed448PrivateKey
         if curve == "Ed25519":
             private_key_obj = ed25519.Ed25519PrivateKey.generate()
         elif curve == "Ed448":

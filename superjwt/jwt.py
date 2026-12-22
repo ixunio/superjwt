@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal, overload
 
 from pydantic import ValidationError
 
@@ -20,13 +20,19 @@ from superjwt.keyset import KeySet
 from superjwt.shared import Alg
 from superjwt.utils import as_bytes, dump_json_object
 from superjwt.validations import (
+    ClaimsValidation,
+    HeadersValidation,
     JOSEHeader,
     JWTBaseModel,
     JWTClaims,
+    ModelT,
     Operation,
     Validation,
     ValidationConfig,
 )
+
+
+DetachedPayload = JWTBaseModel | dict[str, Any] | bytes | str
 
 
 def encode(
@@ -35,14 +41,8 @@ def encode(
     algorithm: Alg | str,
     *,
     headers: JOSEHeader | dict[str, Any] | None = None,
-    validation: type[JWTBaseModel]
-    | ValidationConfig
-    | Validation.Flags
-    | None = Validation.DEFAULT,
-    headers_validation: type[JOSEHeader]
-    | ValidationConfig
-    | Validation.Flags
-    | None = Validation.DEFAULT,
+    validation: ClaimsValidation = Validation.DEFAULT,
+    headers_validation: HeadersValidation = Validation.DEFAULT,
     detach_payload: bool = False,
 ) -> bytes:
     """Encode and sign the claims as a JWT token
@@ -51,7 +51,6 @@ def encode(
         claims (JWTBaseModel | dict[str, Any] | None): Claims to include in the JWT payload.
         key (Key | bytes | str): The key instance to sign the JWT with.
         algorithm (Algorithm): The algorithm to use for signing the JWT.
-            Will default to 'HS256' (HMAC with SHA-256).
         headers (JOSEHeader | dict[str, Any] | None, opt.): Custom JWS headers to include
             in the JWT. Will use default JWS headers if not provided.
         validation (type[JWTBaseModel] | ValidationConfig | Validation.Flags | None, opt.):
@@ -94,20 +93,51 @@ def encode(
     )
 
 
+# for type checkers: the claims are an instance of the model that validates them
+@overload
 def decode(
     compact: bytes | str,
     key: Key | bytes | str,
     algorithm: Alg | str,
     *,
-    validation: type[JWTBaseModel]
-    | ValidationConfig
-    | Validation.Flags
-    | None = Validation.DEFAULT,
-    headers_validation: type[JOSEHeader]
-    | ValidationConfig
-    | Validation.Flags
-    | None = Validation.DEFAULT,
-    with_detached_payload: JWTBaseModel | dict[str, Any] | bytes | str | None = None,
+    validation: Literal[Validation.Flags.DEFAULT] = ...,
+    headers_validation: HeadersValidation = ...,
+    with_detached_payload: DetachedPayload | None = ...,
+) -> JWTClaims: ...
+
+
+@overload
+def decode(
+    compact: bytes | str,
+    key: Key | bytes | str,
+    algorithm: Alg | str,
+    *,
+    validation: type[ModelT] | ValidationConfig[ModelT],
+    headers_validation: HeadersValidation = ...,
+    with_detached_payload: DetachedPayload | None = ...,
+) -> ModelT: ...
+
+
+@overload
+def decode(
+    compact: bytes | str,
+    key: Key | bytes | str,
+    algorithm: Alg | str,
+    *,
+    validation: ClaimsValidation,
+    headers_validation: HeadersValidation = ...,
+    with_detached_payload: DetachedPayload | None = ...,
+) -> JWTBaseModel: ...
+
+
+def decode(
+    compact: bytes | str,
+    key: Key | bytes | str,
+    algorithm: Alg | str,
+    *,
+    validation: ClaimsValidation = Validation.DEFAULT,
+    headers_validation: HeadersValidation = Validation.DEFAULT,
+    with_detached_payload: DetachedPayload | None = None,
 ) -> JWTBaseModel:
     """Decode the JWT token with signature verification.
 
@@ -165,19 +195,47 @@ def decode(
     return claims_pydantic
 
 
+# for type checkers: the claims are an instance of the model that validates them
+@overload
 def decode_with_key_set(
     compact: bytes | str,
     keys: KeySet,
     *,
-    validation: type[JWTBaseModel]
-    | ValidationConfig
-    | Validation.Flags
-    | None = Validation.DEFAULT,
-    headers_validation: type[JOSEHeader]
-    | ValidationConfig
-    | Validation.Flags
-    | None = Validation.DEFAULT,
-    with_detached_payload: JWTBaseModel | dict[str, Any] | bytes | str | None = None,
+    validation: Literal[Validation.Flags.DEFAULT] = ...,
+    headers_validation: HeadersValidation = ...,
+    with_detached_payload: DetachedPayload | None = ...,
+) -> JWTClaims: ...
+
+
+@overload
+def decode_with_key_set(
+    compact: bytes | str,
+    keys: KeySet,
+    *,
+    validation: type[ModelT] | ValidationConfig[ModelT],
+    headers_validation: HeadersValidation = ...,
+    with_detached_payload: DetachedPayload | None = ...,
+) -> ModelT: ...
+
+
+@overload
+def decode_with_key_set(
+    compact: bytes | str,
+    keys: KeySet,
+    *,
+    validation: ClaimsValidation,
+    headers_validation: HeadersValidation = ...,
+    with_detached_payload: DetachedPayload | None = ...,
+) -> JWTBaseModel: ...
+
+
+def decode_with_key_set(
+    compact: bytes | str,
+    keys: KeySet,
+    *,
+    validation: ClaimsValidation = Validation.DEFAULT,
+    headers_validation: HeadersValidation = Validation.DEFAULT,
+    with_detached_payload: DetachedPayload | None = None,
 ) -> JWTBaseModel:
     """Decode a JWT token with the key of a set that its 'kid' header names.
 
@@ -210,9 +268,7 @@ def decode_with_key_set(
     )
 
 
-def detached_payload_as_bytes(
-    payload: JWTBaseModel | dict[str, Any] | bytes | str,
-) -> bytes:
+def detached_payload_as_bytes(payload: DetachedPayload) -> bytes:
     """Get the bytes that must have been signed for this payload."""
     if isinstance(payload, bytes):
         return payload
@@ -232,7 +288,6 @@ def inspect(compact: bytes | str) -> JWSToken:
 
     Args:
         compact (bytes | str): The JWT compact token to decode.
-        has_detached_payload (bool, opt.): If True, indicates that the token has a detached payload.
 
     Returns:
         JWSToken: a JWSToken instance representing the unsafe non-verified decoded JWT token.
