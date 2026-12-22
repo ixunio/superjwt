@@ -257,7 +257,7 @@ The function `decode()` decodes and verifies a compact (three-part) signed JWT/J
 | `compact` | `bytes` \| `str` | The JWT compact token to decode. |
 | `key` | `Key` \| `bytes` \| `str` | The key to verify the JWT with (a secret key, a private key in PEM format, or a `Key` instance). |
 | `algorithm` | `Alg` \| `str` | The verifying algorithm (e.g., `Alg.HS256` or `"HS256"`). |
-| `with_detached_payload` | `JWTClaims` \| `dict` \| `None` | *(optional)* The detached payload data, if the token was encoded with a detached payload. |
+| `with_detached_payload` | `bytes` \| `str` \| `dict`<br> &nbsp;&nbsp;\| `JWTBaseModel` \| `None` | *(optional)* The detached payload, if the token was encoded without its payload. See [Detached Payload](#detached-payload). |
 | `validation` | `type[JWTBaseModel]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for claims. See [Validation](#validation). |
 | `headers_validation` | `type[JOSEHeader]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. By default, headers are validated against `JOSEHeader`. |
 ///
@@ -1363,29 +1363,38 @@ from superjwt import Alg, JWTClaims, decode, encode
 
 secret_key = "your-secret-key-of-len-32-bytes!"
 claims = JWTClaims(sub="user123", iss="myapp").with_expiration(minutes=30)
-claims_dict = claims.to_dict()
-print(claims_dict)
-#> {'iss': 'myapp', 'sub': 'user123', 'exp': 1767715523}
+
+payload = claims.to_json()  # (1)
+print(payload)
+#> {"iss":"myapp","sub":"user123","exp":1767715523}
 
 compact = encode(claims, secret_key, Alg.HS256, detach_payload=True)
 print(compact)
 #> b'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9
-#   .. (1)
+#   .. (2)
 #   wNZgGwkVGw_Rble80j2J6a9IylXa5jgq4EO33XiEa4g'
 
 decoded = decode(
     compact,
     secret_key,
     Alg.HS256,
-    with_detached_payload=claims_dict,  # (2)
-    validation=JWTClaims
+    with_detached_payload=payload,  # (3)
 )
 print(decoded.to_dict())
 #> {'iss': 'myapp', 'sub': 'user123', 'exp': 1767715523}
 ```
 
-1. Note that the encoded payload is empty!
-2. The claims payload was transferred separately and is needed to perform the JWT verification. Remember the JWT signing input is the `.`-concatenated encoded Base64Url headers with encoded Base64Url claims.
+1. The exact text that is signed. This is what you send separately.
+2. Note that the encoded payload is empty!
+3. The claims payload was transferred separately and is needed to perform the JWT verification. Remember the JWT signing input is the `.`-concatenated encoded Base64Url headers with encoded Base64Url claims.
+
+/// warning | Give the payload exactly as you received it
+The signature covers the text of the payload, so one more space or another order of the names makes the token invalid. Give `decode()` the `bytes` or the `str` that you received, before any JSON parsing.
+
+A `dict` or a Pydantic model is accepted too. It is written as JSON the way `encode()` does it, without spaces, and must give the same text as the one that was signed.
+
+Then only use the claims returned by `decode()`.
+///
 
 ---
 

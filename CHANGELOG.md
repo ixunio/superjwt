@@ -20,6 +20,9 @@
 - A header listed in `'crit'` is accepted when your headers model declares it, which was not possible
 - **(breaking)** `'crit'` is refused when it is null, repeats a name, or lists a standard header, and a header name that is repeated is refused (RFC 7515)
 - **(breaking)** A model for headers must inherit from `JOSEHeader`
+- **(breaking)** :lock: The claims of a detached payload are read from the text that the signature covers. They were read from what was received, so whoever sent the payload could add claims that the signature did not protect, one of which revived an expired token. `with_detached_payload` now also takes the received `bytes` or `str`, and a `dict` must have the same names in the same order as what was signed
+- A detached payload with text that is not ASCII, such as `é`, could not be verified
+- The signature is verified before anything is read from the payload: a wrong signature always gives a `SignatureVerificationError`, and a token without payload an `InvalidPayloadError`
 
 *Algorithm & Key*
 

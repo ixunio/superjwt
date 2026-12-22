@@ -6,6 +6,8 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
+from pydantic_core import to_json
+
 
 def trim_str(s: str, max_length: int = 200) -> str:
     if len(s) <= max_length:
@@ -49,6 +51,15 @@ _json_unique_names_decoder = json.JSONDecoder(
     parse_constant=_refuse_json_constant, object_pairs_hook=_refuse_repeated_names
 )
 _SURROGATE_ESCAPE_RE = re.compile(r"\\u[dD][89a-fA-F]")
+
+
+def dump_json_object(data: dict[str, Any]) -> str:
+    """Write a JSON object as pydantic does for a model, so as encode() does.
+
+    A value that JSON does not have, such as a datetime, raises a TypeError or a ValueError.
+    """
+    json.dumps(data, allow_nan=False)  # to_json() would write a datetime as a text
+    return to_json(data).decode("utf-8")
 
 
 def parse_json_object(data: bytes, unique_names: bool = False) -> dict[str, Any]:

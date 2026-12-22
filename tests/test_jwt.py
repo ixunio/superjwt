@@ -17,7 +17,7 @@ from superjwt.exceptions import (
     TokenExpiredError,
     TokenNotYetValidError,
 )
-from superjwt.keys import ECKey, OKPKey, RSAKey
+from superjwt.keys import ECKey, OctKey, OKPKey, RSAKey
 from superjwt.shared import Alg
 from superjwt.utils import urlsafe_b64encode
 from superjwt.validations import (
@@ -893,25 +893,35 @@ def test_invalid_headers_error_base64_and_format(secret_key: str):
 
 def test_invalid_payload_error_base64_and_format(secret_key: str):
     """Test InvalidPayloadError for invalid base64 encoding and non-dict payload."""
-    valid_token = encode({"sub": "test"}, secret_key, Alg.HS256)
-    parts = valid_token.split(b".")
+    headers = encode({"sub": "test"}, secret_key, Alg.HS256).split(b".")[0]
+
+    def sign(encoded_payload: bytes) -> bytes:
+        signing_input = headers + b"." + encoded_payload
+        key = OctKey.import_key(secret_key)
+        signature = Alg.HS256.get_instance().sign(signing_input, key)
+        return signing_input + b"." + urlsafe_b64encode(signature)
 
     # Invalid base64 in payload
-    invalid_payload_token = b".".join([parts[0], b"!!!invalid-base64!!!", parts[2]])
+    invalid_payload_token = sign(b"!!!invalid-base64!!!")
     with pytest.raises(InvalidPayloadError):
         decode(invalid_payload_token, secret_key, Alg.HS256)
 
     # Non-dict payload
     array_payload = urlsafe_b64encode(json.dumps(["claim1", "claim2"]).encode())
-    non_dict_payload_token = b".".join([parts[0], array_payload, parts[2]])
+    non_dict_payload_token = sign(array_payload)
     with pytest.raises(InvalidPayloadError):
         decode(non_dict_payload_token, secret_key, Alg.HS256)
 
     # Payload with invalid JSON (not a complete structure)
     invalid_json_payload = urlsafe_b64encode(b"{invalid json}")
-    invalid_json_token = b".".join([parts[0], invalid_json_payload, parts[2]])
+    invalid_json_token = sign(invalid_json_payload)
     with pytest.raises(InvalidPayloadError):
         decode(invalid_json_token, secret_key, Alg.HS256)
+
+    # The payload is not even read when the signature is wrong
+    parts = [headers, b"!!!invalid-base64!!!", non_dict_payload_token.split(b".")[2]]
+    with pytest.raises(SignatureVerificationError):
+        decode(b".".join(parts), secret_key, Alg.HS256)
 
 
 def test_detached_payload_conflict(secret_key: str):

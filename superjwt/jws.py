@@ -92,7 +92,7 @@ def jws_decode(
     | ValidationConfig
     | Validation.Flags
     | None = Validation.DEFAULT,
-    with_detached_payload: dict[str, Any] | None = None,
+    with_detached_payload: bytes | None = None,
 ) -> dict[str, Any]:
     check_compact_size(compact)
 
@@ -103,6 +103,10 @@ def jws_decode(
     encoded_headers, encoded_payload, encoded_signature = extract_parts(
         compact, with_detached_payload
     )
+    if encoded_payload == b"":
+        raise InvalidPayloadError(
+            "Token has no payload. If it was sent separately, give it as detached payload"
+        )
 
     # the default headers of an algorithm are valid by construction, so they only need their
     # algorithm checked, unless the caller has given a model that can ask for more
@@ -118,9 +122,6 @@ def jws_decode(
         headers = decode_raw_headers(encoded_headers)
         validate_headers_and_algorithm(headers, headers_validation, jws_algorithm)
 
-    # decode payload
-    payload = decode_raw_payload(encoded_payload, with_detached_payload)
-
     # decode signature
     signature = decode_raw_signature(encoded_signature)
 
@@ -128,7 +129,9 @@ def jws_decode(
     signing_input = make_signing_input(encoded_headers, encoded_payload)
     verify_signature(signing_input, signature, key, jws_algorithm)
 
-    return payload
+    # nothing is read from the payload before this point, and what is read is what was
+    # signed, for a detached payload too
+    return decode_raw_payload(encoded_payload)
 
 
 def compact_as_bytes(compact: bytes | str) -> bytes:
@@ -150,7 +153,7 @@ def check_compact_size(compact: bytes | str) -> None:
 
 
 def extract_parts(
-    compact: bytes, with_detached_payload: dict[str, Any] | None = None
+    compact: bytes, with_detached_payload: bytes | None = None
 ) -> tuple[bytes, bytes, bytes]:
     try:
         signing_input, encoded_signature = compact.rsplit(b".", 1)
@@ -163,9 +166,7 @@ def extract_parts(
     if with_detached_payload is not None:
         if encoded_payload != b"":
             raise InvalidTokenError("Detached payload conflict")
-        encoded_payload = urlsafe_b64encode(
-            json.dumps(with_detached_payload, separators=(",", ":")).encode("utf-8")
-        )
+        encoded_payload = urlsafe_b64encode(with_detached_payload)
 
     return encoded_header, encoded_payload, encoded_signature
 
@@ -193,11 +194,7 @@ def decode_raw_headers(encoded_headers: bytes) -> dict[str, Any]:
     return decoded_dict
 
 
-def decode_raw_payload(
-    encoded_payload: bytes, with_detached_payload: dict[str, Any] | None = None
-) -> dict[str, Any]:
-    if bool(with_detached_payload):
-        return with_detached_payload
+def decode_raw_payload(encoded_payload: bytes) -> dict[str, Any]:
     if encoded_payload == b"":
         return {}
 

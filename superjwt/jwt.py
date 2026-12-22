@@ -2,7 +2,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from superjwt.exceptions import ClaimsValidationError
+from superjwt.exceptions import ClaimsValidationError, InvalidPayloadError
 from superjwt.jws import (
     JWSToken,
     check_compact_size,
@@ -16,6 +16,7 @@ from superjwt.jws import (
 )
 from superjwt.keys import Key
 from superjwt.shared import Alg
+from superjwt.utils import as_bytes, dump_json_object
 from superjwt.validations import (
     JOSEHeader,
     JWTBaseModel,
@@ -104,7 +105,7 @@ def decode(
     | ValidationConfig
     | Validation.Flags
     | None = Validation.DEFAULT,
-    with_detached_payload: JWTBaseModel | dict[str, Any] | None = None,
+    with_detached_payload: JWTBaseModel | dict[str, Any] | bytes | str | None = None,
 ) -> JWTBaseModel:
     """Decode the JWT token with signature verification.
 
@@ -120,57 +121,62 @@ def decode(
             Validation configuration for headers. Can be a pydantic model class, a ValidationConfig
             instance, Validation.DEFAULT (uses default validation), Validation.DISABLE (no validation),
             or None (no validation).
-        with_detached_payload (JWTBaseModel | dict[str, Any] | None, opt.):
-            Detached payload to use for signature verification, if any.
+        with_detached_payload (JWTBaseModel | dict[str, Any] | bytes | str | None, opt.):
+            Detached payload, if the token was encoded without its payload. Best given as the
+            exact text that was received. A dict or a model is written as JSON the way
+            encode() does it: the names in the same order, without spaces.
 
     Returns:
-        JWSToken: a JWSToken instance representing the decoded and verified JWT token.
+        JWTBaseModel: the claims, in an instance of the model used to validate them.
     """
 
-    # CASE 1: detached payload mode
-    if with_detached_payload is not None:
-        # prepare detached claims data and validate
-        claims_validation = Validation.get(
-            with_detached_payload, validation, JWTClaims, JWTBaseModel
-        )
-        try:
-            claims_pydantic, claims_dict, _ = claims_validation.run(
-                with_detached_payload, operation=Operation.DECODE, dump_dict=True
-            )
-        except ValidationError as e:
-            raise ClaimsValidationError(validation_errors=e.errors()) from e
+    # verify the signature, then read the claims
+    claims_dict = jws_decode(
+        compact,
+        key,
+        Alg.get_algorithm(algorithm),
+        headers_validation=headers_validation,
+        with_detached_payload=None
+        if with_detached_payload is None
+        else detached_payload_as_bytes(with_detached_payload),
+    )
 
-        # JWS decode
-        jws_decode(
-            compact,
-            key,
-            Alg.get_algorithm(algorithm),
-            with_detached_payload=claims_dict,
-            headers_validation=headers_validation,
+    # validate claims. When the detached payload is an instance of the caller's own model,
+    # this model is the default one and brings its own time and leeway.
+    own_claims = (
+        with_detached_payload if isinstance(with_detached_payload, JWTClaims) else None
+    )
+    claims_validation = Validation.get(
+        claims_dict,
+        validation,
+        JWTClaims if own_claims is None else type(own_claims),
+        JWTBaseModel,
+        own_claims=own_claims,
+    )
+    try:
+        claims_pydantic, _, _ = claims_validation.run(
+            claims_dict, operation=Operation.DECODE
         )
-
-    # CASE 2: normal mode
-    else:
-        # JWS decode
-        claims_dict = jws_decode(
-            compact,
-            key,
-            Alg.get_algorithm(algorithm),
-            headers_validation=headers_validation,
-        )
-
-        # validate claims
-        claims_validation = Validation.get(
-            claims_dict, validation, JWTClaims, JWTBaseModel
-        )
-        try:
-            claims_pydantic, _, _ = claims_validation.run(
-                claims_dict, operation=Operation.DECODE
-            )
-        except ValidationError as e:
-            raise ClaimsValidationError(validation_errors=e.errors()) from e
+    except ValidationError as e:
+        raise ClaimsValidationError(validation_errors=e.errors()) from e
 
     return claims_pydantic
+
+
+def detached_payload_as_bytes(
+    payload: JWTBaseModel | dict[str, Any] | bytes | str,
+) -> bytes:
+    """Get the bytes that must have been signed for this payload."""
+    if isinstance(payload, bytes):
+        return payload
+    try:
+        if isinstance(payload, JWTBaseModel):
+            payload = payload.to_json()
+        elif isinstance(payload, dict):
+            payload = dump_json_object(payload)
+        return as_bytes(payload)
+    except (TypeError, ValueError, RecursionError) as e:
+        raise InvalidPayloadError("Detached payload cannot be written as JSON") from e
 
 
 def inspect(compact: bytes | str) -> JWSToken:

@@ -1,4 +1,3 @@
-import json
 from datetime import datetime, timedelta
 from enum import Enum
 from inspect import isclass
@@ -21,7 +20,7 @@ from superjwt.exceptions import (
     TokenNotYetValidError,
 )
 from superjwt.shared import VALID_ALGORITHMS
-from superjwt.utils import delta_datetime_timestamp
+from superjwt.utils import delta_datetime_timestamp, dump_json_object
 
 
 try:
@@ -475,7 +474,7 @@ class Validation:
             return (
                 self.model.model_construct(**data),
                 data,
-                json.dumps(data) if dump_json else "{}",
+                dump_json_object(data) if dump_json else "{}",
             )
 
         # Validation is enabled
@@ -497,7 +496,13 @@ class Validation:
         validation: type[JWTBaseModel] | ValidationConfig | str | None,
         default_validation: type[JWTBaseModel],
         fallback_model: type[JWTBaseModel] = JWTBaseModel,
+        own_claims: JWTBaseModel | None = None,
     ) -> "Validation":
+        """Get the validation to run on data.
+
+        own_claims is a model of the caller which brings its internal config, when data is a
+        dict that does not have any.
+        """
         ##############################
         # case validation is DISABLED
         if (
@@ -543,17 +548,19 @@ class Validation:
 
         # finalize internal config
         if isinstance(data, JWTBaseModel):
+            own_claims = data
             if forward_pydantic_model is True:
                 # forward data model type to validation model
                 model = type(data)
+        if own_claims is not None:
             # always forward internal config from data model if it's JWTClaims
-            if isinstance(data, JWTClaims) and issubclass(model, JWTClaims):
+            if isinstance(own_claims, JWTClaims) and issubclass(model, JWTClaims):
                 if now is None:
-                    now = data.internal__now
+                    now = own_claims.internal__now
                 if leeway is None:
-                    leeway = data.internal__leeway
+                    leeway = own_claims.internal__leeway
                 if allow_future_iat is None:
-                    allow_future_iat = data.internal__allow_future_iat
+                    allow_future_iat = own_claims.internal__allow_future_iat
         else:
             # set default values for unset internal config
             # --> data is a dict and carries no config

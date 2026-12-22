@@ -278,18 +278,18 @@ class TestTokenFormat:
     def test_extract_parts_detached_payload(self):
         """Test extracting parts with detached payload."""
         compact = b"header..signature"
-        payload_data = {"sub": "user123"}
+        payload_data = b'{"sub": "user123"}'
 
         header, payload, sig = extract_parts(compact, with_detached_payload=payload_data)
         assert header == b"header"
-        assert payload != b""  # Should be re-encoded
+        assert payload == urlsafe_b64encode(payload_data)
         assert sig == b"signature"
 
     def test_extract_parts_detached_payload_conflict(self):
         """Test that non-empty payload with detached flag raises error."""
         compact = b"header.payload.signature"
         with pytest.raises(InvalidTokenError) as exc:
-            extract_parts(compact, with_detached_payload={"sub": "test"})
+            extract_parts(compact, with_detached_payload=b'{"sub":"test"}')
         assert "Detached payload conflict" in str(exc.value)
 
 
