@@ -209,7 +209,7 @@ def is_jwk_format(key: bytes) -> bool:
 def delta_datetime_timestamp(
     dt1: datetime | float | int, dt2: datetime | float | int
 ) -> float:
-    """Return the absolute difference between two datetime objects or timestamps."""
+    """Return the difference in seconds between two datetime objects or timestamps."""
     if isinstance(dt1, datetime):
         ts1 = dt1.timestamp()
     else:

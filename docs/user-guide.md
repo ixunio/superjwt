@@ -1145,7 +1145,8 @@ decoded = decode(
 In your Pydantic models, fields defined with the type `JWTDatetimeInt` or `JWTDatetimeFloat` represent date/time objects and are serialized as UNIX timestamps. They are stored internally as Python `datetime` and have the following properties:
 
 - Accepts Python `datetime` objects (with or without timezone).
-- Accepts `int` or `float` UNIX timestamps.
+- Accepts `int` or `float` UNIX timestamps, always in seconds.
+- In a token, only accepts a timestamp, as required by [RFC 7519](https://datatracker.ietf.org/doc/html/rfc7519#section-2). A text such as `"2026-01-01T00:00:00Z"` is refused.
 - Values are converted to `datetime` objects when appropriate.
 - Timestamps are either serialized to an `int` (with `JWTDatetimeInt`) or a `float` (with `JWTDatetimeFloat`).
 

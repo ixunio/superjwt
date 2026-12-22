@@ -26,6 +26,10 @@
 - **(breaking)** :lock: A token can no longer set the time, the leeway or `allow_future_iat` with claims named `internal__now`, `internal__leeway` and `internal__allow_future_iat`. These settings are not fields of the models any more: use `ValidationConfig`, or `spoof_time()`, `set_leeway()` and `allow_future_iat()` on your own claims
 - The time and the leeway given in `ValidationConfig` are also used for a claims model inside another one
 - A claim named `cls` or `_fields_set` raised a `TypeError` when the validation was disabled
+- **(breaking)** `ValidationConfig` refuses an option that it does not know, such as `audience=`, and a value of the wrong type. It ignored them
+- **(breaking)** The leeway must be finite: with an infinite one or `NaN`, no token ever expired
+- **(breaking)** Dates in a token must be numbers, as in RFC 7519. A text was accepted, and raised a `TypeError` when it had no timezone
+- **(breaking)** A date given as a number is always in seconds. Above 20 billion, it was read as milliseconds: a token not valid before the year 5138 was valid since 1973
 
 *Algorithm & Key*
 

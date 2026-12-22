@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum
@@ -6,6 +7,7 @@ from typing import Annotated, Any
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     Field,
     HttpUrl,
     PlainSerializer,
@@ -55,6 +57,19 @@ class TimeSettings:
         return datetime.now(UTC) if self.now is None else self.now
 
 
+def check_leeway(leeway: float) -> None:
+    """Refuse a leeway that would turn off the checks of time, or make them fail."""
+    if isinstance(leeway, bool) or not isinstance(leeway, (int, float)):
+        raise TypeError("Leeway must be a number of seconds")
+    if not 0 <= leeway < math.inf:  # also False for NaN
+        raise ValueError("Leeway must be a non-negative float, and not infinite")
+
+
+def check_now(now: datetime | None) -> None:
+    if now is not None and not isinstance(now, datetime):
+        raise TypeError("Current time must be a datetime or None")
+
+
 DEFAULT_TIME_SETTINGS = TimeSettings()
 TIME_SETTINGS_KEY = "time_settings"  # in the context of a validation
 
@@ -97,6 +112,7 @@ class JWTBaseModel(BaseModel):
 
     def spoof_time(self, set_now: datetime | None) -> None:
         """Spoof the current time for testing purposes. Set to None to disable spoofing."""
+        check_now(set_now)
         self._superjwt_time_settings = replace(self._get_time_settings(), now=set_now)
 
 
@@ -230,12 +246,35 @@ def serialize_jwtdatetime_timestamp_to_float(value: datetime | int | float) -> f
         return value.timestamp()
 
 
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+def validate_jwtdatetime(value: Any, info: ValidationInfo) -> Any:
+    """Read a date of a token as RFC 7519 defines it: a number of seconds, nothing else.
+
+    pydantic alone reads a large number as milliseconds. In a token, it would also accept a
+    text, which can be without a timezone.
+    """
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            return EPOCH + timedelta(seconds=value)
+        except (OverflowError, ValueError):
+            raise ValueError("Timestamp in seconds is out of range") from None
+    if value is None or isinstance(value, datetime):
+        return value
+    if info.context and info.context.get("operation") == Operation.DECODE:
+        raise ValueError("Date in a token must be a number of seconds")
+    return value
+
+
 JWTDatetimeInt = Annotated[
     datetime,
+    BeforeValidator(validate_jwtdatetime),
     PlainSerializer(serialize_jwtdatetime_timestamp_to_int),
 ]
 JWTDatetimeFloat = Annotated[
     datetime,
+    BeforeValidator(validate_jwtdatetime),
     PlainSerializer(serialize_jwtdatetime_timestamp_to_float),
 ]
 
@@ -285,8 +324,7 @@ class JWTClaims(JWTClaimsModel):
 
     def set_leeway(self, leeway_seconds: float) -> None:
         """Set the leeway (in seconds) for time-based claim validations."""
-        if leeway_seconds < 0:
-            raise ValueError("Leeway must be a non-negative float")
+        check_leeway(leeway_seconds)
         self._superjwt_time_settings = replace(
             self._get_time_settings(), leeway=leeway_seconds
         )
@@ -320,14 +358,14 @@ class JWTClaims(JWTClaimsModel):
 
         # check nbf >= iat
         if self.nbf is not None and self.iat is not None:
-            if self.nbf < self.iat:
+            if delta_datetime_timestamp(self.nbf, self.iat) < 0:
                 raise ValueError(
                     "'nbf' claim must be greater than or equal to 'iat' claim"
                 )
 
         # check nbf < exp (token must be valid for some period)
         if self.nbf is not None and self.exp is not None:
-            if self.nbf >= self.exp:
+            if delta_datetime_timestamp(self.nbf, self.exp) >= 0:
                 raise ValueError("'nbf' claim must be less than or equal to 'exp' claim")
 
         # check iat <= now, modulo leeway
@@ -425,8 +463,21 @@ class ValidationConfig:
         now: datetime | None = None,
         leeway: float | None = None,
         allow_future_iat: bool | None = None,
-        **kwargs: Any,
     ) -> None:
+        if model is not None and not (isclass(model) and issubclass(model, JWTBaseModel)):
+            raise TypeError(
+                "Validation model must be a class inheriting from JWTBaseModel"
+            )
+        flags = {"enabled": enabled, "forward_pydantic_model": forward_pydantic_model}
+        if allow_future_iat is not None:
+            flags["allow_future_iat"] = allow_future_iat
+        for name, flag in flags.items():
+            if not isinstance(flag, bool):
+                raise TypeError(f"{name} must be a bool")
+        check_now(now)
+        if leeway is not None:
+            check_leeway(leeway)
+
         self.enabled = enabled
         self.model = model
         self.forward_pydantic_model = forward_pydantic_model
