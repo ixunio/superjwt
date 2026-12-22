@@ -29,6 +29,7 @@ from superjwt.validations import (
     Operation,
     Validation,
     ValidationConfig,
+    check_model_reads_a_token,
 )
 
 
@@ -60,8 +61,9 @@ def encode(
         headers_validation (type[JOSEHeader] | ValidationConfig | Validation.Flags | None, opt.):
             Validation configuration for headers. Can be a pydantic model class, a ValidationConfig
             instance, Validation.DEFAULT (uses default validation), Validation.DISABLE (no validation),
-            or None (no validation).
-        detach_payload (bool), opt.): If True, indicates that the payload is detached from the JWT.
+            or None (no validation). Not used when there are no headers to validate: without
+            custom headers, and with a key that has no 'kid'.
+        detach_payload (bool, opt.): If True, indicates that the payload is detached from the JWT.
 
     Returns:
         bytes: the compact JWT token.
@@ -81,6 +83,8 @@ def encode(
         )
     except ValidationError as e:
         raise ClaimsValidationError(validation_errors=e.errors()) from e
+    except ValueError as e:
+        raise InvalidPayloadError("Claims cannot be written as JSON") from e
 
     # encode as JWS
     return jws_encode(
@@ -155,8 +159,9 @@ def decode(
             or None (no validation).
         with_detached_payload (JWTBaseModel | dict[str, Any] | bytes | str | None, opt.):
             Detached payload, if the token was encoded without its payload. Best given as the
-            exact text that was received. A dict or a model is written as JSON the way
-            encode() does it: the names in the same order, without spaces.
+            exact text that was received. A dict is written as JSON without spaces, with
+            its names in their order: it must be the order that was signed. encode() signs
+            the claims of its model first ('iss', 'sub', 'aud', 'iat', 'nbf', 'exp', 'jti').
 
     Returns:
         JWTBaseModel: the claims, in an instance of the model used to validate them.
@@ -191,6 +196,7 @@ def decode(
         )
     except ValidationError as e:
         raise ClaimsValidationError(validation_errors=e.errors()) from e
+    check_model_reads_a_token(claims_validation.model)
 
     return claims_pydantic
 

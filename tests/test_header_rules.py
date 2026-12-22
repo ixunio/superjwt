@@ -92,13 +92,14 @@ def test_every_validation_checks_the_algorithm():
         Validation.DISABLE,
         None,
         JOSEHeader,
-        AnyAlgorithm,
         ValidationConfig(),
         ValidationConfig(enabled=False),
     ):
         for headers in ({"alg": "HS512"}, {"alg": "HS512", "typ": "JWT", "a": 1}):
             with pytest.raises(AlgorithmMismatchError):
                 read(headers, validation)
+    with pytest.raises(TypeError, match="does not read 'alg'"):
+        read({"alg": "HS512"}, AnyAlgorithm)
 
 
 @pytest.mark.parametrize("model", [JWTBaseModel, JWTClaims])

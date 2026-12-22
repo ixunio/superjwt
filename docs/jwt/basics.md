@@ -270,10 +270,10 @@ Safely transmit information between parties:
 
 ```python
 # Party A creates and signs a JWT
-token = superjwt.encode(claims={"data": "sensitive_info"}, key=secret_key)
+token = superjwt.encode({"data": "some_info"}, secret_key, "HS256")
 
 # Party B receives and verifies
-claims = superjwt.decode(token, key=secret_key)
+claims = superjwt.decode(token, secret_key, "HS256")
 # If verification succeeds, Party B knows:
 # 1. The token came from someone with the secret key
 # 2. The data hasn't been tampered with

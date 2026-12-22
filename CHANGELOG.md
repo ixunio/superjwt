@@ -19,15 +19,18 @@
 *Supported Versions*
 
 - **(breaking)** Python 3.11 or newer is required. Python 3.10 has not received security fixes since October 2026
-- **(breaking)** `cryptography` 48.0.1 or newer is required, the first version whose packages contain an OpenSSL without a known vulnerability, and `pydantic` 2.4 or newer
+- **(breaking)** `cryptography` 48.0.1 or newer is required, the first version whose packages contain an OpenSSL without a known vulnerability, and `pydantic` 2.7 or newer
 - Python 3.15 is supported
 - `typing-extensions` is no longer a dependency of SuperJWT
 
 *JWT & Validation*
 
-- **(breaking)** The text of `ClaimsValidationError` and `HeadersValidationError` no longer contains the values that were refused, which can be personal data. They are in the new `validation_errors` attribute
+- **(breaking)** The text of `ClaimsValidationError` and `HeadersValidationError` no longer contains the values of the claims, which can be personal data, and lists ten errors at most. All of them are in the new `validation_errors` attribute. The warnings of `pydantic` that showed a value are gone too
 - `encode()` writes the `'kid'` of the key in the headers, when the key has one and the headers do not
 - `decode()` is typed: a type checker knows that the claims are an instance of the model given in `validation`, or of `JWTClaims`
+- `nbf` can be earlier than `iat` in a token that is decoded. RFC 7519 allows it, and it is still refused by `encode()`
+- **(breaking)** `decode()` raises a `TypeError` for a model with which a date would not be checked: a model that inherits from `JWTBaseModel` and declares `'exp'`, `'nbf'` or `'iat'`, or a model that reads one of them under another name
+- **(breaking)** `to_json()` uses the alias of a field, as `encode()` does
 
 *Algorithm & Key*
 
@@ -57,6 +60,11 @@
 - **(breaking)** The leeway must be finite: with an infinite one or `NaN`, no token ever expired
 - **(breaking)** Dates in a token must be numbers, as in RFC 7519. A text was accepted, and raised a `TypeError` when it had no timezone
 - **(breaking)** A date given as a number is always in seconds. Above 20 billion, it was read as milliseconds: a token not valid before the year 5138 was valid since 1973
+- :lock: An `alias_generator` in a claims model no longer renames the registered claims. With `to_pascal`, the model looked for `'Exp'` and an expired token was accepted
+- `encode()` writes a field under its alias. It used the name in Python, so a claim was lost when a token was decoded, then encoded again
+- **(breaking)** `NaN` and `Infinity` raise an `InvalidPayloadError` or an `InvalidHeadersError` in `encode()`. In a claim, they were written as `null`
+- A date that a custom model declares with another type, such as `exp: int`, raises a `ClaimsValidationError` when it is not a finite number. A huge number raised an `OverflowError`, and an infinite one never expired
+- **(breaking)** Overriding the `now` property of a claims model no longer changes the time of the checks: use `spoof_time()` or `ValidationConfig(now=...)`
 
 *Algorithm & Key*
 

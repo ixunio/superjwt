@@ -129,7 +129,6 @@ def test_ordinary_options():
         "[2272147200]",
         '{"seconds":2272147200}',
         "1e30",
-        "1e999",
         "-1e30",
         "253402300800",  # the year 10000
         "1760000000000",  # milliseconds

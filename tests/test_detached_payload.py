@@ -312,7 +312,7 @@ def test_missing_and_unexpected_payload():
 def test_dict_without_validation_is_still_json():
     for claims, error in (
         ({"exp": datetime.now()}, TypeError),
-        ({"a": 1e999}, ValueError),
+        ({"a": 1e999}, InvalidPayloadError),
     ):
         with pytest.raises(error):
             encode(claims, SECRET_KEY, Alg.HS256, validation=Validation.DISABLE)

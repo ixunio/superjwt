@@ -91,6 +91,9 @@ class UnknownKeyError(InvalidTokenError):
             else f"Token was signed with an unknown key {trim_str(kid, 64)!r}"
         )
 
+    def __reduce__(self) -> tuple[Any, ...]:  # for copy and pickle
+        return type(self), (self.kid,)
+
 
 class InvalidPayloadError(InvalidTokenError):
     error = "Payload data is invalid"

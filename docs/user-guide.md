@@ -11,7 +11,7 @@ The function `encode()` produces a compact (three-part) signed JWT/JWS.
 | `headers` | `JOSEHeader` \| `dict` \| `None` | *(optional)* Custom JOSE headers. |
 | `detach_payload` | `bool` | *(optional)* If `True`, produces a detached payload JWT. |
 | `validation` | `type[JWTBaseModel]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for claims. If `claims` is a Pydantic model it is validated automatically. |
-| `headers_validation` | `type[JOSEHeader]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. If `headers` is a Pydantic model it is validated automatically. |
+| `headers_validation` | `type[JOSEHeader]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. If `headers` is a Pydantic model it is validated automatically. Not used when `headers` is not given and the key has no `kid`: the default headers are written. |
 ///
 
 ### Examples
@@ -539,11 +539,9 @@ The base Pydantic model for SuperJWT, which inherits from `pydantic.BaseModel`. 
 - **Extra Fields**<br>
     By default, extra fields are allowed, even if not explicitly defined.
 - **Serialization**<br>
-    The `.to_dict()` method serializes non-empty fields into a Python `dict`. This is similar to `pydantic.BaseModel.model_dump(exclude_none=True)` but with internal context injected.
-- **Internal Settings**<br>
-    \> `now`: Allows for time spoofing by setting a value for the "present time".<br>
-    \> `jwtdatetime_force_int`: Forces all `JWTDatetime` timestamps to be integers instead of floats (default: `True`).<br>
-    See [Validation Config](#validation-config).
+    The `.to_dict()` method serializes non-empty fields into a Python `dict`, with the names of the fields. The `.to_json()` method gives the JSON text that `encode()` signs, where a field with an `alias` has the name of its alias.
+- **Time Spoofing**<br>
+    The `.spoof_time()` method sets a value for the "present time". See also [Validation Config](#validation-config).
 - **Auto-Revalidation**<br>
     Automatically revalidates Pydantic instances (equivalent to `revalidate_instances="always"`).
 
@@ -598,7 +596,7 @@ Properties:
         JWTClaims(sub=1234, user_id=1234)
         #> ValidationError: 1 validation error for JWTClaims
         #> sub
-        #>   Input should be a valid string [type=string_type, input_value=1234, input_type=int]
+        #>   Input should be a valid string [type=string_type]
     except ValidationError:
         claims = JWTClaims(sub="1234", user_id=1234)
         print(claims.to_dict())
@@ -616,9 +614,9 @@ Properties:
         JWTClaims(**claims)
         #> ValidationError: 1 validation error for JWTClaims
         #> iss
-        #>   Input should be a valid string [type=string_type, input_value=123, input_type=int]
+        #>   Input should be a valid string [type=string_type]
     except ValidationError:
-        claims = JWTClaims.model_construct(**claims).to_dict()  # do not validate model
+        claims = JWTClaims.model_construct(**claims)  # do not validate model
         print(claims.to_dict())
         #> {'iss': 123, 'sub': 'user_123', 'custom_claim': 'hello'}
     ```
@@ -632,10 +630,12 @@ Properties:
     - `'iat'` < *now* (can be disabled with `allow_future_iat`, see [Validation Config](#validation-config))
     - `'nbf'` < *now*
     - `'exp'` > *now*
+    - `'nbf'` < `'exp'`
+    - `'nbf'` >= `'iat'`, only when encoding: a token that you receive can have an earlier `'nbf'`
 - **Token Time Validity**<br>
     Raises `TokenExpiredError` if the token has expired (given `'exp'` claim timestamp) or `TokenNotYetValidError` if it is not yet valid (given `'nbf'` claim timestamp during decoding only).
 - **Time Leeway**<br>
-    Allows leeway (default: 5 seconds) during decoding to account for clock skew. Can be configured in a [Validation Config](#validation-config).
+    Allows leeway (default: 5 seconds) to account for clock skew. Can be configured in a [Validation Config](#validation-config).
 - **Time Claim Methods**<br>
     Shortcut methods like `.with_issued_at()` and `.with_expiration()`.
 
@@ -679,7 +679,11 @@ graph LR
 
 ### Custom Models
 
-You can create custom Pydantic models by extending `JWTClaims` or `JWTBaseModel` to define your own fields and validation rules. For custom headers, inherit from `JOSEHeader`. See [Pydantic Models](#pydantic-models).
+You can create custom Pydantic models by extending `JWTClaims` to define your own fields and validation rules. For custom headers, inherit from `JOSEHeader`. See [Pydantic Models](#pydantic-models).
+
+/// warning | Dates are only checked by `JWTClaims`
+A model that inherits from `JWTBaseModel` is for a content without dates: it does not check `'exp'`, `'nbf'` and `'iat'`. To avoid a mistake, `decode()` raises a `TypeError` when such a model declares one of them, or when a model reads one of them under another name.
+///
 
 /// tab | Custom Claims<br><small>Example #1</small>
 
@@ -1118,6 +1122,7 @@ The `ValidationConfig` class allows you to configure validation by injecting a P
 | `leeway` | `float` | `5.0` | A constant added to `iat`, `nbf`, and `exp` during validation to account for clock skew. |
 | `allow_future_iat` | `bool` | `False` | If `False`, validation fails if `iat` is in the future. |
 | `now` | `datetime | None` | `None` | Spoof current time with a custom datetime for testing purposes. |
+| `forward_pydantic_model` | `bool` | `True` | Only for `encode()` with a Pydantic instance. If `True`, the instance is validated against its own model, and `model` is not used. Set it to `False` to validate it against `model`. |
 
 ```python
 from superjwt import Alg, JWTClaims, ValidationConfig, decode
@@ -1392,7 +1397,7 @@ print(decoded.to_dict())
 /// warning | Give the payload exactly as you received it
 The signature covers the text of the payload, so one more space or another order of the names makes the token invalid. Give `decode()` the `bytes` or the `str` that you received, before any JSON parsing.
 
-A `dict` or a Pydantic model is accepted too. It is written as JSON the way `encode()` does it, without spaces, and must give the same text as the one that was signed.
+A `dict` or a Pydantic model is accepted too. It is written as JSON without spaces, and must give the same text as the one that was signed. The names of a `dict` must be in the order that was signed: `encode()` writes the claims of its model first (`iss`, `sub`, `aud`, `iat`, `nbf`, `exp`, `jti`), then the other ones.
 
 Then only use the claims returned by `decode()`.
 ///

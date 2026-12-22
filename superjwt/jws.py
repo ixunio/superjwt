@@ -1,5 +1,5 @@
 import json
-from typing import Any, cast
+from typing import Any
 
 from pydantic import BaseModel, ValidationError, computed_field
 
@@ -27,6 +27,7 @@ from superjwt.validations import (
     JOSEHeader,
     Operation,
     Validation,
+    check_model_reads_a_token,
 )
 
 
@@ -51,22 +52,17 @@ def jws_encode(
     else:
         validation = get_headers_validation(headers, headers_validation)
         try:
-            headers_pydantic, headers_dict, _ = validation.run(headers, dump_dict=True)
+            _, headers_dict, _ = validation.run(headers, dump_dict=True)
         except ValidationError as e:
             raise HeadersValidationError(validation_errors=e.errors()) from e
-        headers_pydantic = cast("JOSEHeader", headers_pydantic)
-        segments.append(
-            urlsafe_b64encode(
-                json.dumps(headers_dict, separators=(",", ":")).encode("utf-8")
+        check_algorithm_match(headers_dict.get("alg"), jws_algorithm)
+        try:
+            headers_json = json.dumps(
+                headers_dict, separators=(",", ":"), allow_nan=False
             )
-        )
-        # check algorithm match
-        if headers_pydantic.alg != jws_algorithm.name:
-            raise AlgorithmMismatchError(
-                f"Algorithm in headers "
-                f"'{trim_str(headers_pydantic.alg, 16)}' "
-                f"does not match the encoding algorithm '{jws_algorithm.name}'"
-            )
+        except ValueError as e:
+            raise InvalidHeadersError("Headers cannot be written as JSON") from e
+        segments.append(urlsafe_b64encode(headers_json.encode("utf-8")))
 
     # add payload
     segments.append(urlsafe_b64encode(payload_json.encode("utf-8")))
@@ -261,6 +257,7 @@ def validate_headers_and_algorithm(
             validation.run(headers, operation=Operation.DECODE)
         except ValidationError as e:
             raise HeadersValidationError(validation_errors=e.errors()) from e
+        check_model_reads_a_token(validation.model)
 
     # the algorithm as it is in the token, not as a model has read it
     check_algorithm_match(headers.get("alg"), jws_algorithm)

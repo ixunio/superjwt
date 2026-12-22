@@ -4,8 +4,10 @@ from datetime import UTC, datetime, timedelta
 from enum import Enum
 from inspect import isclass
 from typing import Annotated, Any, Final, Generic, Literal, Self, TypeVar, overload
+from weakref import WeakSet
 
 from pydantic import (
+    AliasChoices,
     BaseModel,
     BeforeValidator,
     Field,
@@ -17,13 +19,14 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic.fields import FieldInfo
 
 from superjwt.exceptions import (
     TokenExpiredError,
     TokenNotYetValidError,
 )
 from superjwt.shared import VALID_ALGORITHMS
-from superjwt.utils import delta_datetime_timestamp, dump_json_object
+from superjwt.utils import delta_datetime_timestamp, dump_json_object, trim_str
 
 
 DEFAULT_LEEWAY_SECONDS: float = 5.0
@@ -64,6 +67,16 @@ DEFAULT_TIME_SETTINGS = TimeSettings()
 TIME_SETTINGS_KEY = "time_settings"  # in the context of a validation
 
 
+def get_name_read(name: str, field: FieldInfo) -> str:
+    """Get the name in a token that gives its value to a field."""
+    alias = field.validation_alias or name
+    if isinstance(alias, AliasChoices):
+        alias = next(
+            (choice for choice in alias.choices if isinstance(choice, str)), name
+        )
+    return alias if isinstance(alias, str) else name
+
+
 class JWTBaseModel(BaseModel):
     model_config = {
         "extra": "allow",
@@ -89,16 +102,31 @@ class JWTBaseModel(BaseModel):
 
     def revalidate(self, context: dict[str, Any] | None = None) -> None:
         """Re-validate the pydantic instance against its own model."""
+        # not the instance itself: pydantic would look for the names of a token in it
+        fields = type(self).model_fields
+        values = {
+            get_name_read(name, fields[name]) if name in fields else name: value
+            for name, value in {**(self.model_extra or {}), **self.__dict__}.items()
+        }
         self.model_validate(
-            self,
+            values,
             context={TIME_SETTINGS_KEY: self._get_time_settings(), **(context or {})},
         )
 
+    # without the warnings of pydantic, which show the values
+
     def to_dict(self) -> dict[str, Any]:
-        return self.model_dump(exclude_none=True)
+        """Get the values by the names of the fields of the model."""
+        return self.model_dump(exclude_none=True, warnings=False)
 
     def to_json(self) -> str:
-        return self.model_dump_json(exclude_none=True)
+        """Get the JSON text that encode() signs, with the names that a token has: the alias
+        of a field, if it has one."""
+        return self.model_dump_json(exclude_none=True, by_alias=True, warnings=False)
+
+    def _to_token_dict(self) -> dict[str, Any]:
+        """Get the values by the names that a token has."""
+        return self.model_dump(exclude_none=True, by_alias=True, warnings=False)
 
     def spoof_time(self, set_now: datetime | None) -> None:
         """Spoof the current time for testing purposes. Set to None to disable spoofing."""
@@ -135,28 +163,44 @@ REGISTERED_HEADERS = frozenset(
 )
 
 
+def _shown(value: object) -> str:
+    return repr(trim_str(value, 32)) if isinstance(value, str) else str(type(value))
+
+
 class JOSEHeader(JWTBaseModel):
     alg: Annotated[
         str,
-        Field(description="algorithm - the algorithm used to sign the JWT"),
+        Field(
+            alias="alg",
+            alias_priority=2,
+            description="algorithm - the algorithm used to sign the JWT",
+        ),
     ]
 
     typ: Annotated[
         str | None,
-        Field(description="type - the type of the payload contained in the JWT"),
+        Field(
+            alias="typ",
+            alias_priority=2,
+            description="type - the type of the payload contained in the JWT",
+        ),
     ] = "JWT"
 
     kid: Annotated[
         str | None,
         Field(
-            description="key ID - a hint indicating which key was used to secure the JWT"
+            alias="kid",
+            alias_priority=2,
+            description="key ID - a hint indicating which key was used to secure the JWT",
         ),
     ] = None
 
     crit: Annotated[
         list[str] | None,
         Field(
-            description="Critical headers - a list of header parameters that must be understood and processed"
+            alias="crit",
+            alias_priority=2,
+            description="Critical headers - a list of header parameters that must be understood and processed",
         ),
     ] = None
 
@@ -165,9 +209,9 @@ class JOSEHeader(JWTBaseModel):
     def validate_alg(cls, value: str) -> str:
         """Validate that the algorithm is a valid algorithm name and normalize to string."""
 
-        # Check if it's a valid algorithm
-        if value not in VALID_ALGORITHMS:
-            raise ValueError(f"{value!r} is not a valid algorithm")
+        # Check if it's a valid algorithm. A model of the caller can accept another type
+        if not isinstance(value, str) or value not in VALID_ALGORITHMS:
+            raise ValueError(f"{_shown(value)} is not a valid algorithm")
 
         return value
 
@@ -181,7 +225,12 @@ class JOSEHeader(JWTBaseModel):
         if self.crit is None:
             return self
 
-        if len(self.crit) == 0:  # empty list is forbidden
+        # empty list is forbidden. A model of the caller can accept another type
+        if (
+            not isinstance(self.crit, list)
+            or len(self.crit) == 0
+            or not all(isinstance(el, str) for el in self.crit)
+        ):
             raise ValueError("'crit' header must be a non-empty list of strings")
         if len(set(self.crit)) != len(self.crit):
             raise ValueError("'crit' header must not repeat a name")
@@ -190,7 +239,7 @@ class JOSEHeader(JWTBaseModel):
         for el in self.crit:
             if el in REGISTERED_HEADERS:
                 raise ValueError(
-                    f"'crit' header must not list the standard header {el!r}"
+                    f"'crit' header must not list the standard header {_shown(el)}"
                 )
             if el in extensions:
                 if el == "b64":
@@ -199,10 +248,10 @@ class JOSEHeader(JWTBaseModel):
                     continue
             elif el in (self.model_extra or {}):
                 raise ValueError(
-                    f"'crit' header lists {el!r}, which is not declared in "
+                    f"'crit' header lists {_shown(el)}, which is not declared in "
                     f"{type(self).__name__}"
                 )
-            raise ValueError(f"'crit' header missing {el!r}")
+            raise ValueError(f"'crit' header missing {_shown(el)}")
 
         return self
 
@@ -272,33 +321,57 @@ JWTDatetimeFloat = Annotated[
 class JWTClaimsModel(JWTBaseModel):
     iss: Annotated[
         str | None,
-        Field(description="issuer - the issuer of the JWT"),
+        Field(
+            alias="iss", alias_priority=2, description="issuer - the issuer of the JWT"
+        ),
     ] = None
     sub: Annotated[
         str | None,
-        Field(description="subject - the subject of the JWT (the user)"),
+        Field(
+            alias="sub",
+            alias_priority=2,
+            description="subject - the subject of the JWT (the user)",
+        ),
     ] = None
     aud: Annotated[
         str | list[str] | None,
-        Field(description="audience - the recipient for which the JWT is intended"),
+        Field(
+            alias="aud",
+            alias_priority=2,
+            description="audience - the recipient for which the JWT is intended",
+        ),
     ] = None
     iat: Annotated[
         JWTDatetimeInt | None,
-        Field(description="issued at time - the time at which the JWT was issued"),
+        Field(
+            alias="iat",
+            alias_priority=2,
+            description="issued at time - the time at which the JWT was issued",
+        ),
     ] = None
     nbf: Annotated[
         JWTDatetimeInt | None,
         Field(
-            description="not before time - the time before which the JWT must not be accepted"
+            alias="nbf",
+            alias_priority=2,
+            description="not before time - the time before which the JWT must not be accepted",
         ),
     ] = None
     exp: Annotated[
         JWTDatetimeInt | None,
-        Field(description="expiration time - the time after which the JWT expires"),
+        Field(
+            alias="exp",
+            alias_priority=2,
+            description="expiration time - the time after which the JWT expires",
+        ),
     ] = None
     jti: Annotated[
         str | None,
-        Field(description="JWT ID - a unique identifier for the JWT"),
+        Field(
+            alias="jti",
+            alias_priority=2,
+            description="JWT ID - a unique identifier for the JWT",
+        ),
     ] = None
 
 
@@ -346,9 +419,15 @@ class JWTClaims(JWTClaimsModel):
         now = settings.get_now()
         leeway = settings.leeway
 
-        # check nbf >= iat
-        if self.nbf is not None and self.iat is not None:
-            if delta_datetime_timestamp(self.nbf, self.iat) < 0:
+        # check nbf >= iat, for a token that is being made. RFC 7519 does not ask for it, and
+        # some issuers write an earlier nbf for the clocks that are late
+        if (
+            operation != Operation.DECODE
+            and self.nbf is not None
+            and self.iat is not None
+        ):
+            # in whole seconds, since one of them can be written without its decimals
+            if delta_datetime_timestamp(self.nbf, self.iat) <= -1:
                 raise ValueError(
                     "'nbf' claim must be greater than or equal to 'iat' claim"
                 )
@@ -421,6 +500,85 @@ class JWTClaims(JWTClaimsModel):
 
 
 ModelT = TypeVar("ModelT", bound=JWTBaseModel)
+
+
+# what a model must not hide from the checks
+CHECKED_CLAIMS = ("exp", "nbf", "iat")
+CHECKED_HEADERS = ("alg", "crit")
+
+_checked_models: WeakSet[type[JWTBaseModel]] = WeakSet()
+
+
+def _get_all_names_read(name: str, model: type[JWTBaseModel]) -> set[str]:
+    """Get all the names in a token that can give its value to a field."""
+    alias = model.model_fields[name].validation_alias
+    if alias is None:
+        return {name}
+    choices = alias.choices if isinstance(alias, AliasChoices) else [alias]
+    names = {choice for choice in choices if isinstance(choice, str)}
+    if any(model.model_config.get(k) for k in ("populate_by_name", "validate_by_name")):
+        names.add(name)
+    return names
+
+
+def check_model_reads_a_token(model: type[JWTBaseModel]) -> None:
+    """Refuse a model with which a claim or a header would not be checked, without a sign.
+
+    This is a mistake in the code of the caller, so a TypeError. To call after a
+    validation: only then are the aliases known, for a model that pydantic completes late.
+    """
+    if model in _checked_models:
+        return
+    checked: tuple[str, ...] = ()
+    if issubclass(model, JWTClaims):
+        checked = CHECKED_CLAIMS
+    elif issubclass(model, JOSEHeader):
+        checked = CHECKED_HEADERS
+    else:
+        for name in CHECKED_CLAIMS:
+            if any(
+                name in _get_all_names_read(field, model) for field in model.model_fields
+            ):
+                raise TypeError(
+                    f"{model.__name__} has {name!r} but does not check it: it must "
+                    "inherit from JWTClaims"
+                )
+    for name in checked:
+        if name in model.model_fields and name not in _get_all_names_read(name, model):
+            raise TypeError(
+                f"{model.__name__} does not read {name!r} under its own name, so it would "
+                f"not be checked: declare the field with alias={name!r}"
+            )
+    _checked_models.add(model)
+
+
+def dump_to_validate_again(claims: JWTBaseModel) -> dict[str, Any]:
+    """Get the values by the names that the model of these claims reads, which can be
+    different from the ones that it writes."""
+    data = claims._to_token_dict()
+    for name, field in type(claims).model_fields.items():
+        written, read = field.serialization_alias or name, get_name_read(name, field)
+        if read != written and written in data:
+            data[read] = data.pop(written)
+    return data
+
+
+def _has_infinite_number(value: Any) -> bool:
+    if isinstance(value, float):
+        return not math.isfinite(value)
+    if isinstance(value, dict):
+        return any(map(_has_infinite_number, value.values()))
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return any(map(_has_infinite_number, value))
+    return False
+
+
+def dump_claims_json(claims: JWTBaseModel) -> str:
+    text = claims.to_json()
+    # pydantic writes NaN and Infinity as null, which would change what the token says
+    if "null" in text and _has_infinite_number(claims._to_token_dict()):
+        raise ValueError("NaN and Infinity are not valid in JSON")
+    return text
 
 
 def construct_unvalidated(
@@ -582,24 +740,27 @@ class Validation:
         dump_json: bool = False,
     ) -> tuple[JWTBaseModel, dict[str, Any], str]:
         """Validate data when provided as a pydantic instance."""
-        data_dict = data_pydantic.to_dict()
-
         # Validation is disabled
         if self.enabled is False:
             return (
                 data_pydantic,
-                data_dict,
-                data_pydantic.to_json(),
+                data_pydantic._to_token_dict(),
+                dump_claims_json(data_pydantic) if dump_json else "{}",
             )
 
-        # Validation is enabled
+        # Validation is enabled. Another model reads what the token would have.
+        data_dict = (
+            dump_to_validate_again(data_pydantic)
+            if self.model is type(data_pydantic)
+            else data_pydantic._to_token_dict()
+        )
         data_pydantic = self.model.model_validate(
             data_dict, context=self._get_context(operation)
         )
         return (
             data_pydantic,
-            data_pydantic.to_dict() if dump_dict else {},
-            data_pydantic.to_json() if dump_json else "{}",
+            data_pydantic._to_token_dict() if dump_dict else {},
+            dump_claims_json(data_pydantic) if dump_json else "{}",
         )
 
     def validate_from_dict(
@@ -625,8 +786,8 @@ class Validation:
 
         return (
             data_pydantic,
-            data_pydantic.to_dict() if dump_dict else {},
-            data_pydantic.to_json() if dump_json else "{}",
+            data_pydantic._to_token_dict() if dump_dict else {},
+            dump_claims_json(data_pydantic) if dump_json else "{}",
         )
 
     @classmethod

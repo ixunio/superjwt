@@ -1,6 +1,7 @@
 import base64
 import binascii
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime
@@ -15,16 +16,28 @@ def trim_str(s: str, max_length: int = 200) -> str:
     return s[:max_length] + "..."
 
 
+MAX_SHOWN_ERRORS = 10  # a list of a token can have thousands of wrong items
+
+
 def pydantic_validation_errors_to_str(
     validation_errors: Sequence[Mapping[str, Any]],
 ) -> str:
     """Describe validation errors without the values, which can be personal data."""
-    error = "\n".join(
-        f"{trim_str(str(error['loc']), 64)} -> " * bool(error["loc"])
-        + f"validation failed ({error['type']}): {error['msg']}"
-        for error in validation_errors
-    )
-    return error
+    lines = []
+    for error in validation_errors[:MAX_SHOWN_ERRORS]:
+        # the only message of pydantic that has the value
+        message = (
+            "Input tag is not one of the expected tags"
+            if error["type"] == "union_tag_invalid"
+            else trim_str(error["msg"])
+        )
+        lines.append(
+            f"{trim_str(str(error['loc']), 64)} -> " * bool(error["loc"])
+            + f"validation failed ({error['type']}): {message}"
+        )
+    if len(validation_errors) > MAX_SHOWN_ERRORS:
+        lines.append(f"and {len(validation_errors) - MAX_SHOWN_ERRORS} other errors")
+    return "\n".join(lines)
 
 
 def as_bytes(s: str | bytes) -> bytes:
@@ -55,9 +68,20 @@ def _refuse_repeated_names(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return decoded
 
 
-_json_decoder = json.JSONDecoder(parse_constant=_refuse_json_constant)
+def _read_json_float(text: str) -> float:
+    value = float(text)
+    if math.isinf(value):  # as 1e999
+        raise ValueError("A number is too large")
+    return value
+
+
+_json_decoder = json.JSONDecoder(
+    parse_constant=_refuse_json_constant, parse_float=_read_json_float
+)
 _json_unique_names_decoder = json.JSONDecoder(
-    parse_constant=_refuse_json_constant, object_pairs_hook=_refuse_repeated_names
+    parse_constant=_refuse_json_constant,
+    parse_float=_read_json_float,
+    object_pairs_hook=_refuse_repeated_names,
 )
 _SURROGATE_ESCAPE_RE = re.compile(r"\\u[dD][89a-fA-F]")
 
@@ -239,18 +263,25 @@ def is_jwk_format(key: bytes) -> bool:
     return "kty" in data or isinstance(data.get("keys"), list)
 
 
+def _get_timestamp(date: object) -> float:
+    if isinstance(date, datetime):
+        return date.timestamp()
+    if isinstance(date, (int, float)) and not isinstance(date, bool):
+        try:
+            timestamp = float(date)
+        except OverflowError:
+            timestamp = math.inf
+        if math.isfinite(timestamp):
+            return timestamp
+    raise ValueError("Date must be a datetime or a finite number of seconds")
+
+
 def delta_datetime_timestamp(
     dt1: datetime | float | int, dt2: datetime | float | int
 ) -> float:
-    """Return the difference in seconds between two datetime objects or timestamps."""
-    if isinstance(dt1, datetime):
-        ts1 = dt1.timestamp()
-    else:
-        ts1 = float(dt1)
+    """Return the difference in seconds between two datetime objects or timestamps.
 
-    if isinstance(dt2, datetime):
-        ts2 = dt2.timestamp()
-    else:
-        ts2 = float(dt2)
-
-    return ts1 - ts2
+    A model of the caller can give another type to a date of a token: anything else than a
+    date raises a ValueError, which refuses the token.
+    """
+    return _get_timestamp(dt1) - _get_timestamp(dt2)
