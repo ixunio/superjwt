@@ -15,7 +15,13 @@ from superjwt.exceptions import (
 )
 from superjwt.keys import Key
 from superjwt.shared import Alg, get_max_token_bytes
-from superjwt.utils import as_bytes, trim_str, urlsafe_b64decode, urlsafe_b64encode
+from superjwt.utils import (
+    as_bytes,
+    parse_json_object,
+    trim_str,
+    urlsafe_b64decode,
+    urlsafe_b64encode,
+)
 from superjwt.validations import (
     JOSEHeader,
     Operation,
@@ -93,7 +99,7 @@ def jws_decode(
     key = prepare_verifying_key(key, jws_algorithm)
 
     # decode JWT token parts
-    compact = as_bytes(compact)
+    compact = compact_as_bytes(compact)
     encoded_headers, encoded_payload, encoded_signature = extract_parts(
         compact, with_detached_payload
     )
@@ -101,11 +107,7 @@ def jws_decode(
     # attempt to find algorithm from encoded headers
     find_alg = Alg.find_from_encoded_headers(encoded_headers)
     if find_alg is not None:
-        if find_alg != jws_algorithm.name:
-            raise AlgorithmMismatchError(
-                f"JWS algorithm '{trim_str(find_alg, 16)}' "
-                f"does not match expected '{jws_algorithm.name}'"
-            )
+        check_algorithm_match(find_alg, jws_algorithm)
 
     # run full header decoding and validation
     else:
@@ -123,6 +125,16 @@ def jws_decode(
     verify_signature(signing_input, signature, key, jws_algorithm)
 
     return payload
+
+
+def compact_as_bytes(compact: bytes | str) -> bytes:
+    if isinstance(compact, str):
+        try:
+            return compact.encode("ascii")
+        except UnicodeEncodeError:
+            # not chained: the original error holds the whole token
+            raise InvalidTokenError("Token must only contain ASCII characters") from None
+    return as_bytes(compact)
 
 
 def check_compact_size(compact: bytes | str) -> None:
@@ -156,10 +168,9 @@ def extract_parts(
 
 def _decode_dict_part(data: bytes, name: str, exc: type[Exception]) -> dict[str, Any]:
     try:
-        decoded = json.loads(data)
-        if not isinstance(decoded, dict):
-            raise exc(f"{name} data does not result in a mapping")
-        return decoded
+        return parse_json_object(data)
+    except TypeError as e:
+        raise exc(f"{name} data does not result in a mapping") from e
     except ValueError as e:
         raise exc(f"{name} segment is not a valid JSON") from e
 
@@ -202,23 +213,24 @@ def validate_headers_and_algorithm(
     jws_algorithm: BaseJWSAlgorithm[Key],
 ) -> None:
     validation = Validation.get(headers, headers_validation, JOSEHeader, JOSEHeader)
-    try:
-        headers_pydantic, _, _ = validation.run(headers, operation=Operation.DECODE)
-        headers_pydantic = cast("JOSEHeader", headers_pydantic)
-    except ValidationError as e:
-        raise HeadersValidationError(validation_errors=e.errors()) from e
+    if validation.enabled:
+        try:
+            validation.run(headers, operation=Operation.DECODE)
+        except ValidationError as e:
+            raise HeadersValidationError(validation_errors=e.errors()) from e
 
-    check_algorithm_match(headers_pydantic.alg, jws_algorithm)
+    # the algorithm as it is in the token, not as a model has read it
+    check_algorithm_match(headers.get("alg"), jws_algorithm)
 
 
 def check_algorithm_match(
-    value: str,
+    value: object,
     jws_algorithm: BaseJWSAlgorithm[Key],
 ) -> None:
     if value != jws_algorithm.name:
+        shown = repr(trim_str(value, 16)) if isinstance(value, str) else type(value)
         raise AlgorithmMismatchError(
-            f"JWS algorithm '{trim_str(value, 16)}' "
-            f"does not match expected '{jws_algorithm.name}'"
+            f"JWS algorithm {shown} does not match expected '{jws_algorithm.name}'"
         )
 
 

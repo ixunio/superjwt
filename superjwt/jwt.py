@@ -6,6 +6,7 @@ from superjwt.exceptions import ClaimsValidationError
 from superjwt.jws import (
     JWSToken,
     check_compact_size,
+    compact_as_bytes,
     decode_raw_headers,
     decode_raw_payload,
     decode_raw_signature,
@@ -15,7 +16,6 @@ from superjwt.jws import (
 )
 from superjwt.keys import Key
 from superjwt.shared import Alg
-from superjwt.utils import as_bytes
 from superjwt.validations import (
     JOSEHeader,
     JWTBaseModel,
@@ -190,7 +190,7 @@ def inspect(compact: bytes | str) -> JWSToken:
 
     # extract encoded parts
     token.encoded_headers, token.encoded_payload, token.encoded_signature = extract_parts(
-        as_bytes(compact)
+        compact_as_bytes(compact)
     )
 
     # decode parts

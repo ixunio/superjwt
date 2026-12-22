@@ -33,6 +33,33 @@ def as_bytes(s: str | bytes) -> bytes:
     raise TypeError("Expected str or bytes")
 
 
+def _refuse_json_constant(name: str) -> None:
+    raise ValueError(f"{name} is not valid in JSON")
+
+
+_json_decoder = json.JSONDecoder(parse_constant=_refuse_json_constant)
+_SURROGATE_ESCAPE_RE = re.compile(r"\\u[dD][89a-fA-F]")
+
+
+def parse_json_object(data: bytes) -> dict[str, Any]:
+    """Read the JSON object of a token segment. Any fault in it raises a ValueError.
+
+    Stricter than json.loads(): only UTF-8 is read (RFC 7515, section 2), not UTF-16 or
+    UTF-32. NaN and Infinity are refused, and half of a surrogate pair too: Python cannot
+    write such a text anywhere.
+    """
+    text = data.decode("utf-8")
+    try:
+        decoded = _json_decoder.decode(text)
+        if _SURROGATE_ESCAPE_RE.search(text):
+            json.dumps(decoded, ensure_ascii=False).encode("utf-8")
+    except RecursionError:
+        raise ValueError("JSON is nested too deeply") from None
+    if not isinstance(decoded, dict):
+        raise TypeError("JSON does not result in a mapping")
+    return decoded
+
+
 def urlsafe_b64decode(s: bytes) -> bytes:
     if b"+" in s or b"/" in s:
         raise binascii.Error

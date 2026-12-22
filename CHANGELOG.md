@@ -10,6 +10,11 @@
 
 ### Fixes (🐛)
 
+*JWT & Validation*
+
+- Every malformed token now raises a `SuperJWTError`. A lone surrogate in `'alg'` raised `UnicodeEncodeError`, a very nested JSON could raise `RecursionError`, and headers without a usable `'alg'` raised `AttributeError` or `TypeError` when their validation was disabled
+- **(breaking)** The JSON of a token is only read as UTF-8, and `NaN`, `Infinity` and a lone surrogate are refused in it
+
 *Algorithm & Key*
 
 - PEM detection now matches what `cryptography` accepts (whitespace before END marker, CR-only line endings, single-line PEM): `OctKey` rejects such keys and `RSAKey`, `ECKey`, `OKPKey` accept them

@@ -101,7 +101,7 @@ class JOSEHeader(JWTBaseModel):
 
         # Check if it's a valid algorithm
         if value not in VALID_ALGORITHMS:
-            raise ValueError(f"'{value}' is not a valid algorithm")
+            raise ValueError(f"{value!r} is not a valid algorithm")
 
         return value
 
@@ -116,7 +116,7 @@ class JOSEHeader(JWTBaseModel):
 
         for el in value:
             if el not in info.data.keys():
-                raise ValueError(f"'crit' header missing '{el}'")
+                raise ValueError(f"'crit' header missing {el!r}")
 
         return value
 
