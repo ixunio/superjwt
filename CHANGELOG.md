@@ -41,7 +41,7 @@
 - PEM detection now matches what `cryptography` accepts (whitespace before END marker, CR-only line endings, single-line PEM): `OctKey` rejects such keys and `RSAKey`, `ECKey`, `OKPKey` accept them
 - `OctKey` also rejects a public key in another format than PEM: DER, Base64 without the PEM markers, JWK and JWKS, OpenSSH security keys, and OpenSSH keys after a byte order mark, spaces or `authorized_keys` options
 - A PEM key with spaces before it loads with every supported version of `cryptography`
-- :lock: An RSA public key with an exponent of 1 is refused: with such a key, anyone can sign. Old versions of `cryptography` load it
+- :lock: A public key for which anyone can sign is refused: an RSA key with an exponent of 1, which old versions of `cryptography` load, and an `Ed25519` or `Ed448` key of small order, which all of them load
 - `import_key()` ignored the public key when it was given with a private key and `derive_public_key=False`
 - `export_public_key_pem()` works on a key that only has its private part, as documented
 

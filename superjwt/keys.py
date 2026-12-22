@@ -614,6 +614,19 @@ class ECKey(AsymmetricKey["ec.EllipticCurvePrivateKey", "ec.EllipticCurvePublicK
         )
 
 
+def _small_order_points(p: int, *others: int) -> frozenset[int]:
+    """The y coordinates of the few points that a multiplication brings back to the start.
+
+    p and p + 1 are other ways to write 0 and 1.
+    """
+    return frozenset({0, 1, p - 1, p, p + 1, *others, *(p - y for y in others)})
+
+
+_ED25519_Y8 = 0x05FC536D880238B13933C6D305ACDFD5F098EFF289F4C345B027B2C28F95E826
+_ED25519_SMALL_ORDER = _small_order_points(2**255 - 19, _ED25519_Y8)
+_ED448_SMALL_ORDER = _small_order_points(2**448 - 2**224 - 1)
+
+
 class OKPKey(
     AsymmetricKey[
         "ed25519.Ed25519PrivateKey | ed448.Ed448PrivateKey",
@@ -664,7 +677,21 @@ class OKPKey(
         | ed448.Ed448PrivateKey
         | ed25519.Ed25519PublicKey
         | ed448.Ed448PublicKey,
-    ) -> None: ...
+    ) -> None:
+        if isinstance(key, (ed25519.Ed25519PrivateKey, ed448.Ed448PrivateKey)):
+            return
+        # for such a public key, that no private key gives, anyone can make a signature.
+        # cryptography loads it.
+        raw = key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+        y = int.from_bytes(
+            raw[:-1] + bytes([raw[-1] & 0x7F]), "little"
+        )  # without its sign
+        if y in (
+            _ED25519_SMALL_ORDER
+            if isinstance(key, ed25519.Ed25519PublicKey)
+            else _ED448_SMALL_ORDER
+        ):
+            raise InvalidKeyError("OKP public key is a point of small order")
 
     def public_keys_match(
         self,

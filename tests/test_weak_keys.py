@@ -6,7 +6,7 @@ import warnings
 
 import pytest
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography.hazmat.primitives.asymmetric import ed448, ed25519, padding, rsa
 from superjwt import Alg, ECKey, OctKey, OKPKey, RSAKey, decode, encode
 from superjwt.exceptions import InvalidKeyError, KeyLengthSecurityWarning
 from superjwt.utils import urlsafe_b64encode
@@ -14,6 +14,7 @@ from superjwt.utils import urlsafe_b64encode
 
 RSA_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 MODULUS = RSA_KEY.public_key().public_numbers().n
+P448 = 2**448 - 2**224 - 1
 HMAC_SIZES = [("HS256", 32), ("HS384", 48), ("HS512", 64)]
 
 
@@ -174,6 +175,84 @@ class TestRSA:
 
     def test_exponent_of_three_is_valid(self):
         RSAKey.import_public_key(rsa_public_pem(MODULUS, 3))
+
+
+def ed25519_pem(raw: bytes) -> bytes:
+    key = ed25519.Ed25519PublicKey.from_public_bytes(raw)
+    return key.public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+
+
+class TestSmallOrder:
+    """The points whose multiples are only a few points: a signature made of one of them can
+    be correct for a message that nobody signed."""
+
+    P = 2**255 - 19
+    D = -121665 * pow(121666, -1, P) % P
+    Y8 = 0x05FC536D880238B13933C6D305ACDFD5F098EFF289F4C345B027B2C28F95E826
+    SMALL = (0, 1, P - 1, P, P + 1, Y8, P - Y8)
+
+    def add(self, a: tuple[int, int], b: tuple[int, int]) -> tuple[int, int]:
+        (x1, y1), (x2, y2), p = a, b, self.P
+        k = self.D * x1 * x2 * y1 * y2
+        return (
+            (x1 * y2 + x2 * y1) * pow(1 + k, -1, p) % p,
+            (y1 * y2 + x1 * x2) * pow(1 - k, -1, p) % p,
+        )
+
+    def test_list_of_points_is_complete(self):
+        """There are exactly 8 points whose order divides 8, the cofactor of the curve."""
+        p, points = self.P, set()
+        for y in {y % p for y in self.SMALL}:
+            x2 = (y * y - 1) * pow(self.D * y * y + 1, -1, p) % p
+            x = pow(x2, (p + 3) // 8, p)
+            if x * x % p != x2:
+                x = x * pow(2, (p - 1) // 4, p) % p
+            assert x * x % p == x2
+            points |= {(x, y), (-x % p, y)}
+        assert len(points) == 8
+        for point in points:
+            for _ in range(3):
+                point = self.add(point, point)
+            assert point == (0, 1)
+
+    @pytest.mark.parametrize("sign", [0, 1])
+    @pytest.mark.parametrize("y", SMALL)
+    def test_ed25519(self, y, sign):
+        pem = ed25519_pem((y | sign << 255).to_bytes(32, "little"))
+        with pytest.raises(InvalidKeyError):
+            OKPKey.import_public_key(pem)
+        with pytest.raises(InvalidKeyError):
+            OKPKey.import_public_key(pem, allow_weak=True)
+
+    @pytest.mark.parametrize("sign", [b"\0", b"\x80"])
+    @pytest.mark.parametrize("y", [0, 1, P448 - 1, P448, P448 + 1])
+    def test_ed448(self, y, sign):
+        try:
+            key = ed448.Ed448PublicKey.from_public_bytes(y.to_bytes(56, "little") + sign)
+        except ValueError:
+            return
+        pem = key.public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+        with pytest.raises(InvalidKeyError):
+            OKPKey.import_public_key(pem)
+
+    def test_token_forged_without_a_private_key(self):
+        identity = (1).to_bytes(32, "little")
+        forged = b".".join(
+            urlsafe_b64encode(part)
+            for part in (b'{"alg":"Ed25519"}', b'{"sub":"admin"}', identity + bytes(32))
+        )
+        with pytest.raises(InvalidKeyError):
+            decode(forged, ed25519_pem(identity), Alg.Ed25519)
+
+    def test_normal_keys(self):
+        for _ in range(50):
+            for curve in ("Ed25519", "Ed448"):
+                pem = OKPKey.generate(curve).public_key
+                assert OKPKey.import_public_key(pem).public_key == pem
 
 
 class TestImport:
