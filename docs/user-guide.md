@@ -79,7 +79,7 @@ try:
 except ClaimsValidationError as e:
     print(e)
     #> ClaimsValidationError: Claims validation failed
-    #> claim ('jti',) = 1234 -> validation failed (string_type): Input should be a valid string
+    #> ('jti',) -> validation failed (string_type): Input should be a valid string
 ```
 
 1. `.model_construct()` creates a Pydantic instance without validating its model. This allows for the creation of an invalid Pydantic instance without raising a `pydantic.ValidationError`.
@@ -352,7 +352,7 @@ try:
 except ClaimsValidationError as e:
     print(e)
     #> Claims validation failed
-    #> claim ('iss',) = True -> validation failed (string_type): Input should be a valid string
+    #> ('iss',) -> validation failed (string_type): Input should be a valid string
     
     decoded: JWTBaseModel = decode(
         compact, secret_key, Alg.HS256, validation=Validation.DISABLE
@@ -960,7 +960,7 @@ try:
 except ClaimsValidationError as e:
     print(e)
     #> Claims validation failed
-    #> claim ('sub',) -> validation failed (missing): Field required
+    #> ('sub',) -> validation failed (missing): Field required
 
 decoded = decode(compact, secret_key, Alg.HS256, validation=lenient)
 print(decoded.iss)

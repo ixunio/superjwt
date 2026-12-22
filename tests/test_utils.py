@@ -123,7 +123,7 @@ def test_trim_str():
 
 
 def test_pydantic_validation_errors_to_str():
-    """Test formatting pydantic validation errors with trimming."""
+    """Test formatting pydantic validation errors, without the values."""
     # Basic case with normal-sized inputs
     err1 = {
         "loc": ("field", "sub"),
@@ -133,27 +133,14 @@ def test_pydantic_validation_errors_to_str():
     }
     result = pydantic_validation_errors_to_str([err1])
     assert "('field', 'sub')" in result
-    assert "test_value" in result
+    assert "test_value" not in result
     assert "validation failed (value_error)" in result
     assert "invalid" in result
 
     # Empty loc
     err2 = {"loc": (), "input": 123, "type": "type_error", "msg": "wrong type"}
     result = pydantic_validation_errors_to_str([err2])
-    assert result.startswith(" = 123")
-    assert "validation failed (type_error): wrong type" in result
-
-    # Long input gets trimmed (250 chars -> 200 + "...")
-    long_input = "x" * 250
-    err3 = {
-        "loc": ("field",),
-        "input": long_input,
-        "type": "value_error",
-        "msg": "too long",
-    }
-    result = pydantic_validation_errors_to_str([err3])
-    assert "x" * 200 + "..." in result
-    assert "x" * 201 not in result  # Verify it was actually trimmed
+    assert result == "validation failed (type_error): wrong type"
 
     # Long loc gets trimmed (max_length=64 for loc)
     long_loc = ("a" * 100, "b" * 100)
@@ -161,9 +148,9 @@ def test_pydantic_validation_errors_to_str():
     result = pydantic_validation_errors_to_str([err4])
     # str(long_loc) is longer than 64, should be trimmed
     assert "..." in result
-    assert len(result.split(" = ")[0]) == 67  # 64 chars + "..."
+    assert len(result.split(" -> ")[0]) == 67  # 64 chars + "..."
 
-    # Missing type should show 'Not found'
+    # Missing type
     err5 = {
         "loc": ("required_field",),
         "input": {"some": "data"},
@@ -171,17 +158,16 @@ def test_pydantic_validation_errors_to_str():
         "msg": "Field required",
     }
     result = pydantic_validation_errors_to_str([err5])
-    assert "('required_field',)" in result
-    assert " = Not found " in result  # Should be 'None', not the actual input
-    assert "{'some': 'data'}" not in result  # Input should not appear
-    assert "validation failed (missing): Field required" in result
+    assert result == (
+        "('required_field',) -> validation failed (missing): Field required"
+    )
 
     # Multiple errors joined by newline
     result_multi = pydantic_validation_errors_to_str([err1, err2])
     lines = result_multi.split("\n")
     assert len(lines) == 2
     assert "('field', 'sub')" in lines[0]
-    assert " = 123" in lines[1]
+    assert "wrong type" in lines[1]
 
 
 def test_is_pem_format():

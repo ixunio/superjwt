@@ -16,10 +16,10 @@ def trim_str(s: str, max_length: int = 200) -> str:
 def pydantic_validation_errors_to_str(
     validation_errors: Sequence[Mapping[str, Any]],
 ) -> str:
+    """Describe validation errors without the values, which can be personal data."""
     error = "\n".join(
-        f"{trim_str(str(error['loc']), 64) if error['loc'] else ''} = "
-        f"{trim_str(str(error['input'])) if error['type'] != 'missing' else 'Not found'} "
-        f"-> validation failed ({error['type']}): {error['msg']}"
+        f"{trim_str(str(error['loc']), 64)} -> " * bool(error["loc"])
+        + f"validation failed ({error['type']}): {error['msg']}"
         for error in validation_errors
     )
     return error

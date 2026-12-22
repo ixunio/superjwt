@@ -183,7 +183,7 @@ try:
 except HeadersValidationError as e:
     print(e)
     #> Header validation failed
-    #> header ('alg',) = INVALID_ALG -> validation failed (value_error): 
+    #> ('alg',) -> validation failed (value_error): 
     #>   Value error, 'INVALID_ALG' is not a valid algorithm
 ```
 ///
@@ -264,6 +264,8 @@ except InvalidPayloadError as e:
 
 Raised when claims data fails Pydantic validation.
 
+The text of the error names the claims but does not show their values, since errors often end up in logs and claims can be personal data. If you need the values, they are in the `validation_errors` attribute, in the format of [Pydantic errors](https://docs.pydantic.dev/latest/errors/errors/).
+
 /// details | Code Example
     type: example
 
@@ -283,7 +285,7 @@ try:
 except ClaimsValidationError as e:
     print(e)
     #> Claims validation failed
-    #> claim ('iss', 'str') = 12345 -> validation failed (string_type): 
+    #> ('iss',) -> validation failed (string_type): 
     #>   Input should be a valid string
 
 invalid_compact = encode(
@@ -299,7 +301,7 @@ try:
 except ClaimsValidationError as e:
     print(e)
     #> Claims validation failed
-    #> claim ('iss', 'str') = 12345 -> validation failed (string_type): 
+    #> ('iss',) -> validation failed (string_type): 
     #>   Input should be a valid string
 
 ```
@@ -326,7 +328,7 @@ try:
 except ClaimsValidationError as e:
     print(e)
     #> Claims validation failed
-    #> claim ('user_id',) = ... -> validation failed (missing): Field required
+    #> ('user_id',) -> validation failed (missing): Field required
 
 invalid_compact = encode(
     invalid_claims,
@@ -341,7 +343,7 @@ try:
 except ClaimsValidationError as e:
     print(e)
     #> Claims validation failed
-    #> claim ('user_id',) = ... -> validation failed (missing): Field required
+    #> ('user_id',) -> validation failed (missing): Field required
 
 ```
 ///

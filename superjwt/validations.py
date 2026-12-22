@@ -34,7 +34,12 @@ except ImportError:  # pragma: no cover
 
 
 class JWTBaseModel(BaseModel):
-    model_config = {"extra": "allow", "revalidate_instances": "always"}
+    model_config = {
+        "extra": "allow",
+        "revalidate_instances": "always",
+        # values can be personal data, and the text of an error often ends up in logs
+        "hide_input_in_errors": True,
+    }
 
     internal__now: Annotated[datetime | None, Field(exclude=True, repr=False)] = None
 

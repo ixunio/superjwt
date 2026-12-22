@@ -63,6 +63,7 @@ class HeadersValidationError(InvalidHeadersError):
         validation_errors: Sequence[Mapping[str, Any]] | None = None,
     ):
         self.error = message or self.error
+        self.validation_errors = list(validation_errors or [])
         if validation_errors is not None:
             self.error += "\n"
             self.error += pydantic_validation_errors_to_str(validation_errors)
@@ -91,6 +92,7 @@ class ClaimsValidationError(InvalidPayloadError):
         validation_errors: Sequence[Mapping[str, Any]] | None = None,
     ):
         self.error = message or self.error
+        self.validation_errors = list(validation_errors or [])
         if validation_errors is not None:
             self.error += "\n"
             self.error += pydantic_validation_errors_to_str(validation_errors)

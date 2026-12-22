@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changes (♻️)
+
+*JWT & Validation*
+
+- **(breaking)** The text of `ClaimsValidationError` and `HeadersValidationError` no longer contains the values that were refused, which can be personal data. They are in the new `validation_errors` attribute
+
 ### Fixes (🐛)
 
 *Algorithm & Key*

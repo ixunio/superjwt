@@ -146,9 +146,9 @@ try:
 except ClaimsValidationError as e:
     print("Claims validation error:", e)
     #> Claims validation error: Claims validation failed
-    #    claim ('sub',) = John Doe -> validation failed (int_parsing): 
+    #    ('sub',) -> validation failed (int_parsing): 
     #      Input should be a valid integer, unable to parse string as an integer
-    #    claim ('user_id',) = invalid-uuid-string -> validation failed (value_error):
+    #    ('user_id',) -> validation failed (value_error):
     #      Value error, badly formed hexadecimal UUID string
 ```
 
