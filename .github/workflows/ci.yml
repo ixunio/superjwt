@@ -5,20 +5,23 @@ on:
     branches: ["main", "v[0-9]*.[0-9]*"]
   push:
     branches: ["main", "v[0-9]*.[0-9]*"]
+  schedule:
+    - cron: "17 5 * * 1"  # a new version of a dependency can break something
 
 permissions:
-  contents: write
-  pull-requests: read
+  contents: read
 
 jobs:
   code-quality:
-    name: Code Quality (Ruff)
+    name: Code Quality
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.11"
       
@@ -33,6 +36,15 @@ jobs:
       - name: Run ruff lint
         run: ruff check .
 
+      - name: Install the package
+        run: pip install -e . --group test
+
+      - name: Run mypy
+        run: mypy
+
+      - name: Run pyright
+        run: pyright
+
   test:
     name: Test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
@@ -41,10 +53,12 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: ${{ matrix.python-version }}
           allow-prereleases: true
@@ -58,16 +72,38 @@ jobs:
       
       - name: Upload coverage to Codecov
         if: matrix.python-version == '3.12'
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage.xml
           fail_ci_if_error: false
 
+  test-lowest:
+    name: Test (lowest versions of the dependencies)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python .github/scripts/lowest_versions.py > lowest.txt
+          cat lowest.txt
+          pip install -e . --group test -r lowest.txt
+
+      - name: Run tests
+        run: pytest
+
   validate-release:
     name: Validate Release
     runs-on: ubuntu-latest
-    needs: [code-quality, test]
+    needs: [code-quality, test, test-lowest]
     if: github.event_name == 'push'
     outputs:
       version: ${{ steps.current_version.outputs.version }}
@@ -77,24 +113,25 @@ jobs:
       is_valid_repo: ${{ steps.check_repo.outputs.is_valid_repo }}
       is_valid_release: ${{ steps.check_branch.outputs.is_valid_release }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
       
       - name: Check repository
         id: check_repo
         run: |
-          if [[ "${{ github.repository }}" == "ixunio/superjwt" ]]; then
-            echo "is_valid_repo=true" >> $GITHUB_OUTPUT
-            echo "✅ Running in main repository: ${{ github.repository }}"
+          if [[ "$GITHUB_REPOSITORY" == "ixunio/superjwt" ]]; then
+            echo "is_valid_repo=true" >> "$GITHUB_OUTPUT"
+            echo "✅ Running in main repository: $GITHUB_REPOSITORY"
           else
-            echo "is_valid_repo=false" >> $GITHUB_OUTPUT
-            echo "ℹ️  Not main repository: ${{ github.repository }}"
+            echo "is_valid_repo=false" >> "$GITHUB_OUTPUT"
+            echo "ℹ️  Not main repository: $GITHUB_REPOSITORY"
             echo "ℹ️  Releases only from ixunio/superjwt"
           fi
       
@@ -104,48 +141,57 @@ jobs:
       
       - name: Check if tag exists
         id: check_tag
-        run: bash .github/scripts/check_tag.sh "${{ steps.current_version.outputs.version }}"
+        env:
+          VERSION: ${{ steps.current_version.outputs.version }}
+        run: bash .github/scripts/check_tag.sh "$VERSION"
       
       - name: Skip if tag exists
         if: steps.check_tag.outputs.exists == 'true'
+        env:
+          VERSION: ${{ steps.current_version.outputs.version }}
         run: |
-          echo "ℹ️  No new release - tag v${{ steps.current_version.outputs.version }} already exists"
+          echo "ℹ️  No new release - tag v$VERSION already exists"
           exit 0
       
       - name: Extract changelog for version
         if: steps.check_tag.outputs.exists == 'false'
         id: changelog
-        run: bash .github/scripts/extract_changelog.sh "${{ steps.current_version.outputs.version }}"
+        env:
+          VERSION: ${{ steps.current_version.outputs.version }}
+        run: bash .github/scripts/extract_changelog.sh "$VERSION"
       
       - name: Check branch name
         if: steps.check_tag.outputs.exists == 'false' && steps.check_repo.outputs.is_valid_repo == 'true'
         id: check_branch
         run: |
-          if [[ ! "${{ github.ref }}" =~ ^refs/heads/ ]]; then
-            echo "is_valid_release=false" >> $GITHUB_OUTPUT
-            echo "ℹ️  Not a branch ref: ${{ github.ref }}"
+          if [[ ! "$GITHUB_REF" =~ ^refs/heads/ ]]; then
+            echo "is_valid_release=false" >> "$GITHUB_OUTPUT"
+            echo "ℹ️  Not a branch ref: $GITHUB_REF"
             exit 0
           fi
       
-          if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
-            echo "is_valid_release=true" >> $GITHUB_OUTPUT
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            echo "is_valid_release=true" >> "$GITHUB_OUTPUT"
             echo "✅ Valid release branch: main"
-          elif [[ "${{ github.ref_name }}" =~ ^v[0-9]+\.[0-9]+$ ]]; then
-            echo "is_valid_release=true" >> $GITHUB_OUTPUT
-            echo "✅ Valid release branch: ${{ github.ref_name }}"
+          elif [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+$ ]]; then
+            echo "is_valid_release=true" >> "$GITHUB_OUTPUT"
+            echo "✅ Valid release branch: $GITHUB_REF_NAME"
           else
-            echo "is_valid_release=false" >> $GITHUB_OUTPUT
-            echo "ℹ️  Not a release branch: ${{ github.ref_name }}"
+            echo "is_valid_release=false" >> "$GITHUB_OUTPUT"
+            echo "ℹ️  Not a release branch: $GITHUB_REF_NAME"
             echo "ℹ️  Releases only from 'main' or version branches (e.g., 'v1.2')"
           fi
         
       - name: Validation summary
         if: steps.check_branch.outputs.is_valid_release == 'true'
+        env:
+          VERSION: ${{ steps.current_version.outputs.version }}
+          RELEASE_DATE: ${{ steps.changelog.outputs.release_date }}
         run: |
-          echo "✅ Version: ${{ steps.current_version.outputs.version }}"
-          echo "✅ Changelog date: ${{ steps.changelog.outputs.release_date }}"
+          echo "✅ Version: $VERSION"
+          echo "✅ Changelog date: $RELEASE_DATE"
           echo "✅ Changelog content validated"
-          echo "✅ Tag v${{ steps.current_version.outputs.version }} does not exist - release will be created on merge"
+          echo "✅ Tag v$VERSION does not exist - release will be created on merge"
 
   deploy-docs:
     name: Deploy Documentation on 'dev'
@@ -155,7 +201,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
       
@@ -165,20 +211,9 @@ jobs:
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
       
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
-      
-      - name: Set cache ID
-        run: echo "cache_id=$(date --utc '+%V')" >> $GITHUB_ENV
-      
-      - name: Cache documentation dependencies
-        uses: actions/cache@v4
-        with:
-          key: mkdocs-material-${{ env.cache_id }}
-          path: ~/.cache
-          restore-keys: |
-            mkdocs-material-
       
       - name: Install documentation dependencies
         run: pip install --group docs
@@ -194,15 +229,17 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
       
       - name: Create and push tag
-        run: bash .github/scripts/create_tag.sh "${{ needs.validate-release.outputs.version }}"
+        env:
+          VERSION: ${{ needs.validate-release.outputs.version }}
+        run: bash .github/scripts/create_tag.sh "$VERSION"
       
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.PAT_CI_TOKEN }}
         with:
