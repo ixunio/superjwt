@@ -23,6 +23,9 @@
 - **(breaking)** :lock: The claims of a detached payload are read from the text that the signature covers. They were read from what was received, so whoever sent the payload could add claims that the signature did not protect, one of which revived an expired token. `with_detached_payload` now also takes the received `bytes` or `str`, and a `dict` must have the same names in the same order as what was signed
 - A detached payload with text that is not ASCII, such as `é`, could not be verified
 - The signature is verified before anything is read from the payload: a wrong signature always gives a `SignatureVerificationError`, and a token without payload an `InvalidPayloadError`
+- **(breaking)** :lock: A token can no longer set the time, the leeway or `allow_future_iat` with claims named `internal__now`, `internal__leeway` and `internal__allow_future_iat`. These settings are not fields of the models any more: use `ValidationConfig`, or `spoof_time()`, `set_leeway()` and `allow_future_iat()` on your own claims
+- The time and the leeway given in `ValidationConfig` are also used for a claims model inside another one
+- A claim named `cls` or `_fields_set` raised a `TypeError` when the validation was disabled
 
 *Algorithm & Key*
 

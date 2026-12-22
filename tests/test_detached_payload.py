@@ -160,7 +160,7 @@ def test_nothing_can_be_added(added: dict[str, Any], as_model: bool):
     text = json.dumps(received, separators=(",", ":"))
     compact = detach(signed)
     if as_model:
-        if added.keys() & {"none", "internal__now"}:
+        if "none" in added:
             pytest.skip("never written by a model")
         received = JWTBaseModel(**received)
     for validation in (Validation.DEFAULT, Validation.DISABLE, JWTClaims):

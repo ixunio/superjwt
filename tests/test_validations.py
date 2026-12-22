@@ -305,21 +305,24 @@ class TestTimeIntegrityValidation:
 
         # Set custom leeway to 10 seconds, exp is 8 seconds in past (within leeway)
         exp_time = fixed_time - timedelta(seconds=8)
-        claims = JWTClaims.model_construct(exp=exp_time, internal__leeway=10.0)
+        claims = JWTClaims.model_construct(exp=exp_time)
+        claims.set_leeway(10.0)
         claims.spoof_time(fixed_time)
         claims.revalidate()
         assert claims.exp == exp_time
 
         # exp is at the custom leeway boundary (should fail)
         exp_time2 = fixed_time - timedelta(seconds=10)
-        claims2 = JWTClaims.model_construct(exp=exp_time2, internal__leeway=10.0)
+        claims2 = JWTClaims.model_construct(exp=exp_time2)
+        claims2.set_leeway(10.0)
         claims2.spoof_time(fixed_time)
         with pytest.raises(TokenExpiredError):
             claims2.revalidate()
 
         # exp is beyond custom leeway (should fail)
         exp_time3 = fixed_time - timedelta(seconds=11)
-        claims3 = JWTClaims.model_construct(exp=exp_time3, internal__leeway=10.0)
+        claims3 = JWTClaims.model_construct(exp=exp_time3)
+        claims3.set_leeway(10.0)
         claims3.spoof_time(fixed_time)
         with pytest.raises(TokenExpiredError):
             claims3.revalidate()
@@ -330,11 +333,11 @@ class TestTimeIntegrityValidation:
 
         # Test setting valid positive leeway
         claims.set_leeway(10.5)
-        assert claims.internal__leeway == 10.5
+        assert claims._get_time_settings().leeway == 10.5
 
         # Test setting leeway to zero (should be valid)
         claims.set_leeway(0)
-        assert claims.internal__leeway == 0
+        assert claims._get_time_settings().leeway == 0
 
         # Test that negative leeway raises ValueError
         with pytest.raises(ValueError, match="Leeway must be a non-negative float"):
@@ -434,7 +437,7 @@ def test_spoof_time_method():
     claims = JWTClaims()
     claims.spoof_time(fixed_time)
     assert claims.now == fixed_time
-    assert claims.internal__now == fixed_time
+    assert claims._get_time_settings().now == fixed_time
 
 
 def test_spoof_time_with_validation():

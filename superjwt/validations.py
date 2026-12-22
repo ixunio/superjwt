@@ -1,3 +1,4 @@
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum
 from inspect import isclass
@@ -8,6 +9,7 @@ from pydantic import (
     Field,
     HttpUrl,
     PlainSerializer,
+    PrivateAttr,
     UrlConstraints,
     ValidationInfo,
     field_validator,
@@ -32,6 +34,31 @@ except ImportError:  # pragma: no cover
     UTC = timezone.utc
 
 
+DEFAULT_LEEWAY_SECONDS: float = 5.0
+DEFAULT_ALLOW_FUTURE_IAT: bool = False
+
+
+@dataclass(frozen=True)
+class TimeSettings:
+    """How the caller wants time to be checked.
+
+    It is kept apart from the claims, in a private attribute of the models and in the
+    context of a validation, so that no name in a token leads to it. A token cannot hold an
+    instance of this class either.
+    """
+
+    now: datetime | None = None
+    leeway: float = DEFAULT_LEEWAY_SECONDS
+    allow_future_iat: bool = DEFAULT_ALLOW_FUTURE_IAT
+
+    def get_now(self) -> datetime:
+        return datetime.now(UTC) if self.now is None else self.now
+
+
+DEFAULT_TIME_SETTINGS = TimeSettings()
+TIME_SETTINGS_KEY = "time_settings"  # in the context of a validation
+
+
 class JWTBaseModel(BaseModel):
     model_config = {
         "extra": "allow",
@@ -40,11 +67,27 @@ class JWTBaseModel(BaseModel):
         "hide_input_in_errors": True,
     }
 
-    internal__now: Annotated[datetime | None, Field(exclude=True, repr=False)] = None
+    _superjwt_time_settings: TimeSettings = PrivateAttr(
+        default_factory=lambda: DEFAULT_TIME_SETTINGS
+    )
+
+    # pydantic does not allow a field whose name starts with an underscore: these two methods
+    # cannot be replaced by a claim, unlike the 'now' property
+
+    def _get_time_settings(self) -> TimeSettings:
+        settings = self._superjwt_time_settings
+        # model_construct() can set a private attribute, to a value of another type
+        return settings if isinstance(settings, TimeSettings) else DEFAULT_TIME_SETTINGS
+
+    def _get_now(self) -> datetime:
+        return self._get_time_settings().get_now()
 
     def revalidate(self, context: dict[str, Any] | None = None) -> None:
         """Re-validate the pydantic instance against its own model."""
-        self.model_validate(self, context=context)
+        self.model_validate(
+            self,
+            context={TIME_SETTINGS_KEY: self._get_time_settings(), **(context or {})},
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return self.model_dump(exclude_none=True)
@@ -54,7 +97,7 @@ class JWTBaseModel(BaseModel):
 
     def spoof_time(self, set_now: datetime | None) -> None:
         """Spoof the current time for testing purposes. Set to None to disable spoofing."""
-        self.internal__now = set_now
+        self._superjwt_time_settings = replace(self._get_time_settings(), now=set_now)
 
 
 class Operation(str, Enum):
@@ -230,46 +273,50 @@ class JWTClaimsModel(JWTBaseModel):
     ] = None
 
 
-DEFAULT_LEEWAY_SECONDS: float = 5.0
-DEFAULT_ALLOW_FUTURE_IAT: bool = False
-
-
 class JWTClaims(JWTClaimsModel):
     """
     JWT standard claims as per RFC 7519.
     """
 
-    internal__leeway: Annotated[float, Field(exclude=True, repr=False)] = (
-        DEFAULT_LEEWAY_SECONDS
-    )
-    internal__allow_future_iat: Annotated[bool, Field(exclude=True, repr=False)] = (
-        DEFAULT_ALLOW_FUTURE_IAT
-    )
-
     @property
     def now(self) -> datetime:
         """Get the current time."""
-        if self.internal__now is None:
-            return datetime.now(UTC)
-        return self.internal__now
+        return self._get_now()
 
     def set_leeway(self, leeway_seconds: float) -> None:
         """Set the leeway (in seconds) for time-based claim validations."""
         if leeway_seconds < 0:
             raise ValueError("Leeway must be a non-negative float")
-        self.internal__leeway = leeway_seconds
+        self._superjwt_time_settings = replace(
+            self._get_time_settings(), leeway=leeway_seconds
+        )
 
     def allow_future_iat(self) -> None:
         """Allow 'iat' claim to be in the future (disable the check)."""
-        self.internal__allow_future_iat = True
+        self._superjwt_time_settings = replace(
+            self._get_time_settings(), allow_future_iat=True
+        )
 
     def disallow_future_iat(self) -> None:
         """Disallow 'iat' claim to be in the future (enable the check)."""
-        self.internal__allow_future_iat = False
+        self._superjwt_time_settings = replace(
+            self._get_time_settings(), allow_future_iat=False
+        )
 
     @model_validator(mode="after")
     def validate_time_integrity(self, info: ValidationInfo) -> Self:
-        operation = info.context.get("operation") if info.context else None
+        context = info.context or {}
+        operation = context.get("operation")
+
+        # the caller's settings are for this model and for the claims models inside it, and
+        # the instance keeps them
+        settings = context.get(TIME_SETTINGS_KEY)
+        if not isinstance(settings, TimeSettings):
+            settings = self._get_time_settings()
+        elif settings is not DEFAULT_TIME_SETTINGS:
+            self._superjwt_time_settings = settings
+        now = settings.get_now()
+        leeway = settings.leeway
 
         # check nbf >= iat
         if self.nbf is not None and self.iat is not None:
@@ -284,19 +331,19 @@ class JWTClaims(JWTClaimsModel):
                 raise ValueError("'nbf' claim must be less than or equal to 'exp' claim")
 
         # check iat <= now, modulo leeway
-        if self.iat is not None and not self.internal__allow_future_iat:
-            if delta_datetime_timestamp(self.iat, self.now) > self.internal__leeway:
+        if self.iat is not None and not settings.allow_future_iat:
+            if delta_datetime_timestamp(self.iat, now) > leeway:
                 raise ValueError("'iat' claim must not be in the future")
 
         # check nbf <= now, modulo leeway
         if operation == Operation.DECODE:
             if self.nbf is not None:
-                if delta_datetime_timestamp(self.nbf, self.now) > self.internal__leeway:
+                if delta_datetime_timestamp(self.nbf, now) > leeway:
                     raise TokenNotYetValidError()
 
         # check exp > now, modulo leeway
         if self.exp is not None:
-            if delta_datetime_timestamp(self.now, self.exp) >= self.internal__leeway:
+            if delta_datetime_timestamp(now, self.exp) >= leeway:
                 raise TokenExpiredError()
 
         return self
@@ -307,12 +354,13 @@ class JWTClaims(JWTClaimsModel):
         # case iat AND exp were set
         iat = getattr(self, "iat", None)
         exp = getattr(self, "exp", None)
+        now = self._get_now()
         if exp is not None and iat is not None:
             # preserve original delta between iat and exp
             delta = exp - iat
-            return self.model_copy(update={"iat": self.now, "exp": self.now + delta})
+            return self.model_copy(update={"iat": now, "exp": now + delta})
 
-        return self.model_copy(update={"iat": self.now})
+        return self.model_copy(update={"iat": now})
 
     def with_expiration(
         self,
@@ -332,17 +380,33 @@ class JWTClaims(JWTClaimsModel):
                 raise ValueError(
                     "Expiration minutes, hours, and days must be positive numbers"
                 )
-        exp_time = self.now + timedelta(
-            minutes=minutes or 0, hours=hours or 0, days=days or 0
-        )
+        now = self._get_now()
+        exp_time = now + timedelta(minutes=minutes or 0, hours=hours or 0, days=days or 0)
 
         # case iat was already set
         iat = getattr(self, "iat", None)
         if iat is not None:
             # rewrite iat value
-            return self.model_copy(update={"iat": self.now, "exp": exp_time})
+            return self.model_copy(update={"iat": now, "exp": exp_time})
 
         return self.model_copy(update={"exp": exp_time})
+
+
+def construct_unvalidated(
+    model: type[JWTBaseModel], data: dict[str, Any]
+) -> JWTBaseModel:
+    """Make an instance from data that is not validated, whatever its names are.
+
+    model_construct(**data) fails when a claim has the name of one of its arguments, and it
+    would set a private attribute from a claim that has its name.
+    """
+    reserved = {name for name in data if name == "cls" or name.startswith("_")}
+    instance = model.model_construct(
+        **{name: value for name, value in data.items() if name not in reserved}
+    )
+    if instance.__pydantic_extra__ is not None:
+        instance.__pydantic_extra__.update({name: data[name] for name in reserved})
+    return instance
 
 
 class ValidationConfig:
@@ -396,22 +460,19 @@ class Validation:
         self.leeway = leeway
         self.allow_future_iat = allow_future_iat
 
-    def _internal_params_matrix(self) -> list[tuple[str, Any]]:
-        return [
-            ("now", None),
-            ("leeway", DEFAULT_LEEWAY_SECONDS),
-            ("allow_future_iat", DEFAULT_ALLOW_FUTURE_IAT),
-        ]
-
-    def _get_internal_cfg(self) -> dict[str, Any]:
-        """Get internal config values as a dict for injection into validation."""
-        internal_config = {}
-        if self.enabled and issubclass(self.model, JWTClaims):
-            for param, _ in self._internal_params_matrix():
-                value = getattr(self, param)
-                if value is not None:
-                    internal_config[f"internal__{param}"] = value
-        return internal_config
+    def _get_context(self, operation: Operation | None) -> dict[str, Any]:
+        """Get the context to give to pydantic, with the settings of the caller."""
+        leeway, allow_future_iat = self.leeway, self.allow_future_iat
+        settings = TimeSettings(
+            now=self.now,
+            leeway=DEFAULT_LEEWAY_SECONDS if leeway is None else leeway,
+            allow_future_iat=DEFAULT_ALLOW_FUTURE_IAT
+            if allow_future_iat is None
+            else allow_future_iat,
+        )
+        if settings == DEFAULT_TIME_SETTINGS:
+            settings = DEFAULT_TIME_SETTINGS  # models recognize it, which is faster
+        return {"operation": operation, TIME_SETTINGS_KEY: settings}
 
     def run(
         self,
@@ -452,8 +513,7 @@ class Validation:
 
         # Validation is enabled
         data_pydantic = self.model.model_validate(
-            data_dict | self._get_internal_cfg(),
-            context={"operation": operation},
+            data_dict, context=self._get_context(operation)
         )
         return (
             data_pydantic,
@@ -472,15 +532,14 @@ class Validation:
         # Validation is disabled
         if self.enabled is False:
             return (
-                self.model.model_construct(**data),
+                construct_unvalidated(self.model, data),
                 data,
                 dump_json_object(data) if dump_json else "{}",
             )
 
         # Validation is enabled
         data_pydantic = self.model.model_validate(
-            data | self._get_internal_cfg(),
-            context={"operation": operation},
+            data, context=self._get_context(operation)
         )
 
         return (
@@ -555,12 +614,13 @@ class Validation:
         if own_claims is not None:
             # always forward internal config from data model if it's JWTClaims
             if isinstance(own_claims, JWTClaims) and issubclass(model, JWTClaims):
+                settings = own_claims._get_time_settings()
                 if now is None:
-                    now = own_claims.internal__now
+                    now = settings.now
                 if leeway is None:
-                    leeway = own_claims.internal__leeway
+                    leeway = settings.leeway
                 if allow_future_iat is None:
-                    allow_future_iat = own_claims.internal__allow_future_iat
+                    allow_future_iat = settings.allow_future_iat
         else:
             # set default values for unset internal config
             # --> data is a dict and carries no config
