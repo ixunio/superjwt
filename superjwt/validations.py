@@ -69,6 +69,24 @@ class HttpsUrl(HttpUrl):
     _constraints = UrlConstraints(max_length=2083, allowed_schemes=["https"])
 
 
+# https://www.rfc-editor.org/rfc/rfc7515#section-4.1
+REGISTERED_HEADERS = frozenset(
+    (
+        "alg",
+        "crit",
+        "cty",
+        "jku",
+        "jwk",
+        "kid",
+        "typ",
+        "x5c",
+        "x5t",
+        "x5t#S256",
+        "x5u",
+    )
+)
+
+
 class JOSEHeader(JWTBaseModel):
     alg: Annotated[
         str,
@@ -105,20 +123,55 @@ class JOSEHeader(JWTBaseModel):
 
         return value
 
-    @field_validator("crit")
-    @classmethod
-    def validate_crit(cls, value: list[str] | None, info: ValidationInfo):
-        if value is None:
-            return value
+    @model_validator(mode="after")
+    def validate_crit(self) -> Self:
+        """Refuse a critical header that nobody processes (RFC 7515, section 4.1.11).
 
-        if value is not None and len(value) == 0:  # empty list is forbidden
+        SuperJWT has no extension of its own: a critical header is only understood when the
+        model declares it.
+        """
+        if self.crit is None:
+            return self
+
+        if len(self.crit) == 0:  # empty list is forbidden
             raise ValueError("'crit' header must be a non-empty list of strings")
+        if len(set(self.crit)) != len(self.crit):
+            raise ValueError("'crit' header must not repeat a name")
 
-        for el in value:
-            if el not in info.data.keys():
-                raise ValueError(f"'crit' header missing {el!r}")
+        extensions = self._get_extensions()
+        for el in self.crit:
+            if el in REGISTERED_HEADERS:
+                raise ValueError(
+                    f"'crit' header must not list the standard header {el!r}"
+                )
+            if el in extensions:
+                if el == "b64":
+                    raise ValueError("'crit' header lists 'b64', which is not supported")
+                if extensions[el] is not None:
+                    continue
+            elif el in (self.model_extra or {}):
+                raise ValueError(
+                    f"'crit' header lists {el!r}, which is not declared in "
+                    f"{type(self).__name__}"
+                )
+            raise ValueError(f"'crit' header missing {el!r}")
 
-        return value
+        return self
+
+    def _get_extensions(self) -> dict[str, Any]:
+        """Get the values of the headers that the model declares, by their name in a token."""
+        by_name = any(
+            self.model_config.get(key) for key in ("populate_by_name", "validate_by_name")
+        )
+        extensions = {}
+        for name, field in type(self).model_fields.items():
+            value = getattr(self, name) if name in self.model_fields_set else None
+            alias = field.validation_alias
+            if isinstance(alias, str):
+                extensions[alias] = value
+            if alias is None or by_name:
+                extensions[name] = value
+        return extensions
 
 
 def serialize_jwtdatetime_timestamp_to_int(value: datetime | int | float) -> int:

@@ -867,15 +867,22 @@ class TestJOSEHeaderValidation:
         with pytest.raises(ValueError, match="'crit' header missing 'missing_header'"):
             JOSEHeader(alg="HS256", crit=["missing_header"])
 
-    def test_validate_crit_valid(self):
-        """Test that valid crit list passes validation."""
-        header = JOSEHeader(alg="HS256", kid="key-123", crit=["kid"])
-        assert header.crit == ["kid"]
+    def test_validate_crit_standard_header_raises_error(self):
+        """Test that crit cannot list a header of the standard (RFC 7515, 4.1.11)."""
+        with pytest.raises(ValueError, match="must not list the standard header 'kid'"):
+            JOSEHeader(alg="HS256", kid="key-123", crit=["kid"])
 
     def test_validate_crit_multiple_headers(self):
         """Test crit validation with multiple headers."""
-        header = JOSEHeader(alg="HS256", kid="key-123", typ="JWT", crit=["kid", "typ"])
-        assert header.crit == ["kid", "typ"]
+
+        class ExtendedHeader(JOSEHeader):
+            region: str
+            tenant: str
+
+        header = ExtendedHeader(
+            alg="HS256", region="eu", tenant="a", crit=["region", "tenant"]
+        )
+        assert header.crit == ["region", "tenant"]
 
 
 # ============================================================================

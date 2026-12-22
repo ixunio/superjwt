@@ -191,9 +191,13 @@ def test_json_beyond_the_recursion_limit(monkeypatch: pytest.MonkeyPatch):
         def decode(self, text: str) -> None:
             raise RecursionError("maximum recursion depth exceeded")
 
+    compact = forge(b"{}")
     monkeypatch.setattr("superjwt.utils._json_decoder", Decoder())
+    with pytest.raises(InvalidPayloadError, match="not a valid JSON"):
+        inspect(compact)
+    monkeypatch.setattr("superjwt.utils._json_unique_names_decoder", Decoder())
     with pytest.raises(InvalidHeadersError, match="not a valid JSON"):
-        inspect(forge(b"{}"))
+        inspect(compact)
 
 
 def test_random_tokens():
@@ -206,7 +210,7 @@ def test_random_tokens():
         b"\xff", b"\xed\xa0\x80", b" ", b"\n",
     ]  # fmt: skip
     templates = (
-        b'{"alg":"HS256","typ":"JWT","kid":"a","crit":["kid"]}',
+        b'{"alg":"HS256","typ":"JWT","kid":"a","x":["kid"]}',
         b'{"sub":"a","aud":["b"],"exp":2000000000,"nbf":1.5,"iat":1,"x":{"y":[]}}',
     )
 

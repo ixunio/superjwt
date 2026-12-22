@@ -37,20 +37,33 @@ def _refuse_json_constant(name: str) -> None:
     raise ValueError(f"{name} is not valid in JSON")
 
 
+def _refuse_repeated_names(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    decoded = dict(pairs)
+    if len(decoded) != len(pairs):
+        raise ValueError("A name is repeated in a JSON object")
+    return decoded
+
+
 _json_decoder = json.JSONDecoder(parse_constant=_refuse_json_constant)
+_json_unique_names_decoder = json.JSONDecoder(
+    parse_constant=_refuse_json_constant, object_pairs_hook=_refuse_repeated_names
+)
 _SURROGATE_ESCAPE_RE = re.compile(r"\\u[dD][89a-fA-F]")
 
 
-def parse_json_object(data: bytes) -> dict[str, Any]:
-    """Read the JSON object of a token segment. Any fault in it raises a ValueError.
+def parse_json_object(data: bytes, unique_names: bool = False) -> dict[str, Any]:
+    """Read a JSON object that comes from outside. Any fault in it raises a ValueError.
 
     Stricter than json.loads(): only UTF-8 is read (RFC 7515, section 2), not UTF-16 or
     UTF-32. NaN and Infinity are refused, and half of a surrogate pair too: Python cannot
-    write such a text anywhere.
+    write such a text anywhere. With unique_names, a repeated name is refused; otherwise
+    the last one is used.
     """
     text = data.decode("utf-8")
     try:
-        decoded = _json_decoder.decode(text)
+        decoded = (_json_unique_names_decoder if unique_names else _json_decoder).decode(
+            text
+        )
         if _SURROGATE_ESCAPE_RE.search(text):
             json.dumps(decoded, ensure_ascii=False).encode("utf-8")
     except RecursionError:

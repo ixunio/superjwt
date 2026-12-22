@@ -11,7 +11,7 @@ The function `encode()` produces a compact (three-part) signed JWT/JWS.
 | `headers` | `JOSEHeader` \| `dict` \| `None` | *(optional)* Custom JOSE headers. |
 | `detach_payload` | `bool` | *(optional)* If `True`, produces a detached payload JWT. |
 | `validation` | `type[JWTBaseModel]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for claims. If `claims` is a Pydantic model it is validated automatically. |
-| `headers_validation` | `type[JWTBaseModel]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. If `headers` is a Pydantic model it is validated automatically. |
+| `headers_validation` | `type[JOSEHeader]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. If `headers` is a Pydantic model it is validated automatically. |
 ///
 
 ### Examples
@@ -259,7 +259,7 @@ The function `decode()` decodes and verifies a compact (three-part) signed JWT/J
 | `algorithm` | `Alg` \| `str` | The verifying algorithm (e.g., `Alg.HS256` or `"HS256"`). |
 | `with_detached_payload` | `JWTClaims` \| `dict` \| `None` | *(optional)* The detached payload data, if the token was encoded with a detached payload. |
 | `validation` | `type[JWTBaseModel]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for claims. See [Validation](#validation). |
-| `headers_validation` | `type[JWTBaseModel]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. By default, headers are validated against `JOSEHeader`. |
+| `headers_validation` | `type[JOSEHeader]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. By default, headers are validated against `JOSEHeader`. |
 ///
 
 /// tip | JWT Signature Verification
@@ -557,6 +557,8 @@ Properties:
     Defines a mandatory `alg` field and other optional fields such as `'typ'='JWT'`, `'kid'`, and `'crit'`.
 - **Default Headers Model for Validation**<br>
     Headers are validated against this model when `headers_validation` is not set in `decode()`.
+- **Critical Headers**<br>
+    A token can list in `'crit'` the headers that its reader must understand. SuperJWT refuses the token unless your own headers model declares them.
     ```
 
 - **No Support for `b64=false`**

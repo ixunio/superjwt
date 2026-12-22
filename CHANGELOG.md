@@ -16,6 +16,10 @@
 - **(breaking)** The JSON of a token is only read as UTF-8, and `NaN`, `Infinity` and a lone surrogate are refused in it
 - **(breaking)** `=` is refused at the end of the segments of a token. The same token could be written in several ways, which defeats a list of revoked tokens kept by text
 - **(breaking)** `ValidationConfig` without a `model` uses the default model, as documented. It used one without any check, so `ValidationConfig(leeway=0)` accepted expired tokens
+- The model given in `headers_validation` is always used. It was ignored when the token had the default headers, so a model asking for a `'kid'` or another `'typ'` accepted a token without them
+- A header listed in `'crit'` is accepted when your headers model declares it, which was not possible
+- **(breaking)** `'crit'` is refused when it is null, repeats a name, or lists a standard header, and a header name that is repeated is refused (RFC 7515)
+- **(breaking)** A model for headers must inherit from `JOSEHeader`
 
 *Algorithm & Key*
 

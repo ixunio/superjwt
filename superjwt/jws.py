@@ -49,7 +49,7 @@ def jws_encode(
     if headers is None:
         segments.append(jws_algorithm.default_encoded_headers)
     else:
-        validation = Validation.get(headers, headers_validation, JOSEHeader, JOSEHeader)
+        validation = get_headers_validation(headers, headers_validation)
         try:
             headers_pydantic, headers_dict, _ = validation.run(headers, dump_dict=True)
         except ValidationError as e:
@@ -104,9 +104,13 @@ def jws_decode(
         compact, with_detached_payload
     )
 
-    # attempt to find algorithm from encoded headers
+    # the default headers of an algorithm are valid by construction, so they only need their
+    # algorithm checked, unless the caller has given a model that can ask for more
     find_alg = Alg.find_from_encoded_headers(encoded_headers)
-    if find_alg is not None:
+    if find_alg is not None and any(
+        headers_validation is nothing_more
+        for nothing_more in (Validation.DEFAULT, Validation.DISABLE, None, JOSEHeader)
+    ):
         check_algorithm_match(find_alg, jws_algorithm)
 
     # run full header decoding and validation
@@ -166,9 +170,11 @@ def extract_parts(
     return encoded_header, encoded_payload, encoded_signature
 
 
-def _decode_dict_part(data: bytes, name: str, exc: type[Exception]) -> dict[str, Any]:
+def _decode_dict_part(
+    data: bytes, name: str, exc: type[Exception], unique_names: bool = False
+) -> dict[str, Any]:
     try:
-        return parse_json_object(data)
+        return parse_json_object(data, unique_names)
     except TypeError as e:
         raise exc(f"{name} data does not result in a mapping") from e
     except ValueError as e:
@@ -180,7 +186,10 @@ def decode_raw_headers(encoded_headers: bytes) -> dict[str, Any]:
         decoded = urlsafe_b64decode(encoded_headers)
     except ValueError as e:
         raise InvalidHeadersError("Headers are not encoded as a valid Base64url") from e
-    decoded_dict = _decode_dict_part(decoded, "headers", InvalidHeadersError)
+    # header names must be unique (RFC 7515, section 4)
+    decoded_dict = _decode_dict_part(
+        decoded, "headers", InvalidHeadersError, unique_names=True
+    )
     return decoded_dict
 
 
@@ -207,13 +216,26 @@ def decode_raw_signature(encoded_signature: bytes) -> bytes:
         raise InvalidTokenError("Signature is not encoded as a valid Base64url") from e
 
 
+def get_headers_validation(
+    headers: JOSEHeader | dict[str, Any],
+    headers_validation: type[JOSEHeader] | ValidationConfig | Validation.Flags | None,
+) -> Validation:
+    validation = Validation.get(headers, headers_validation, JOSEHeader, JOSEHeader)
+    if not issubclass(validation.model, JOSEHeader):
+        raise TypeError("The model for headers must inherit from JOSEHeader")
+    return validation
+
+
 def validate_headers_and_algorithm(
     headers: dict[str, Any],
     headers_validation: type[JOSEHeader] | ValidationConfig | Validation.Flags | None,
     jws_algorithm: BaseJWSAlgorithm[Key],
 ) -> None:
-    validation = Validation.get(headers, headers_validation, JOSEHeader, JOSEHeader)
+    validation = get_headers_validation(headers, headers_validation)
     if validation.enabled:
+        # a model cannot tell null from a missing header
+        if headers.get("crit", ...) is None:
+            raise HeadersValidationError("'crit' header must not be null")
         try:
             validation.run(headers, operation=Operation.DECODE)
         except ValidationError as e:
