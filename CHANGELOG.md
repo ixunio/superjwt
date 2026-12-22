@@ -7,6 +7,7 @@
 *Algorithm & Key*
 
 - PEM detection now matches what `cryptography` accepts (whitespace before END marker, CR-only line endings, single-line PEM): `OctKey` rejects such keys and `RSAKey`, `ECKey`, `OKPKey` accept them
+- `OctKey` also rejects a public key in another format than PEM: DER, Base64 without the PEM markers, JWK and JWKS, OpenSSH security keys, and OpenSSH keys after a byte order mark, spaces or `authorized_keys` options
 
 ## v0.8.0 (2026-01-29)
 

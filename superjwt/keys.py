@@ -1,8 +1,10 @@
+import base64
 import secrets
 import warnings
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, ClassVar, Generic, Literal, TypeVar, cast
 
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
@@ -11,6 +13,7 @@ from typing_extensions import Self
 from superjwt.exceptions import InvalidKeyError, KeyLengthSecurityWarning, SuperJWTError
 from superjwt.utils import (
     as_bytes,
+    is_jwk_format,
     is_pem_format,
     is_ssh_key,
 )
@@ -100,6 +103,64 @@ class Key(ABC):
         return key
 
 
+def _is_der_key(data: bytes) -> bool:
+    """Return True if data is an asymmetric key or an x509 certificate in DER format."""
+    if len(data) < 2 or data[0] != 0x30:  # not an ASN.1 SEQUENCE
+        return False
+
+    # ignore what follows the SEQUENCE, like the end of line of a text file
+    header, length = 2, data[1]
+    if length & 0x80:
+        header += length & 0x7F
+        length = int.from_bytes(data[2:header], "big")
+    data = data[: header + length]
+
+    from cryptography.x509 import load_der_x509_certificate  # slow to import
+
+    def load_private_key(data: bytes) -> object:
+        return serialization.load_der_private_key(data, password=None)
+
+    for load in (
+        serialization.load_der_public_key,
+        load_private_key,
+        load_der_x509_certificate,
+    ):
+        try:
+            load(data)
+        except (ValueError, UnsupportedAlgorithm):
+            continue
+        except TypeError:  # a private key encrypted with a password
+            pass
+        return True
+    return False
+
+
+def _is_base64_der_key(data: bytes) -> bool:
+    """Return True if data is the body of a PEM file, without its BEGIN and END markers."""
+    data = b"".join(data.split()).rstrip(b"=")
+    if not data.startswith(b"M"):  # Base64 of 0x30
+        return False
+    try:
+        decoded = base64.b64decode(
+            data.replace(b"-", b"+").replace(b"_", b"/") + b"=" * (-len(data) % 4),
+            validate=True,
+        )
+    except ValueError:
+        return False
+    return _is_der_key(decoded)
+
+
+def is_asymmetric_key(data: bytes) -> bool:
+    """Return True if data is an asymmetric key or an x509 certificate, in any text or
+    binary format in which such a key is usually stored or published."""
+    return (
+        is_pem_format(data)
+        or is_ssh_key(data)
+        or _is_der_key(data)
+        or _is_base64_der_key(data)
+    )
+
+
 class SymmetricKey(Key):
     @classmethod
     def import_signing_key(cls, key: bytes | str) -> Self:
@@ -112,9 +173,14 @@ class SymmetricKey(Key):
     def _prepare_key(self, secret_key: bytes, _, __) -> None:
         if _ is not None:
             raise SuperJWTError("Symmetric key should not have a public key component")
-        if is_pem_format(secret_key) or is_ssh_key(secret_key):
+        if is_asymmetric_key(secret_key):
             raise InvalidKeyError(
                 "The specified key is an asymmetric key or x509 certificate and"
+                " should not be used as an HMAC secret."
+            )
+        if is_jwk_format(secret_key):
+            raise InvalidKeyError(
+                "The specified key is the JSON text of a JWK or of a set of JWKs and"
                 " should not be used as an HMAC secret."
             )
         if len(secret_key) < 14:

@@ -1,5 +1,6 @@
 import base64
 import binascii
+import json
 import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime
@@ -117,8 +118,36 @@ _SSH_KEY_FORMATS = (
 )
 
 
+# A key type followed by its Base64 blob, wherever it is in the text: a line of an
+# authorized_keys file can start with options. The blob always starts with "AAAA", the
+# length of the key type. Security keys have a type with a "sk-" prefix.
+_SSH_KEY_RE = re.compile(
+    rb"(?:^|\s)(?:sk-)?(?:" + b"|".join(_SSH_KEY_FORMATS) + rb")\S*\s+AAAA"
+)
+
+_LEADING_BLANKS = b"\xef\xbb\xbf \t\r\n\v\f\x00"  # UTF-8 byte order mark and spaces
+
+
+def strip_leading_blanks(data: bytes) -> bytes:
+    """Remove what a text editor can leave before the content of a file."""
+    return data.lstrip(_LEADING_BLANKS)
+
+
 def is_ssh_key(key: bytes) -> bool:
-    return key.startswith(_SSH_KEY_FORMATS)
+    key = strip_leading_blanks(key)
+    return key.startswith(_SSH_KEY_FORMATS) or _SSH_KEY_RE.search(key) is not None
+
+
+def is_jwk_format(key: bytes) -> bool:
+    """Return True if key is the JSON text of a JWK or of a set of JWKs (RFC 7517)."""
+    key = strip_leading_blanks(key)
+    if not key.startswith(b"{"):
+        return False
+    try:
+        data = json.loads(key)
+    except (ValueError, RecursionError):
+        return False
+    return "kty" in data or isinstance(data.get("keys"), list)
 
 
 def delta_datetime_timestamp(
