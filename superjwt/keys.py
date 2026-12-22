@@ -24,13 +24,16 @@ class Key(ABC):
     description: ClassVar[str]
     algorithms: ClassVar[tuple[str, ...]]
 
+    # set by the caller, for a key that cannot be replaced yet
+    allow_weak: bool = False
+
     def __init__(self):
         self.private_key = b""
         self.public_key = b""
 
     @classmethod
     @abstractmethod
-    def import_signing_key(cls, key: bytes | str) -> Self:
+    def import_signing_key(cls, key: bytes | str, *, allow_weak: bool = False) -> Self:
         """Make a Key instance from the component needed for signing the JWT.
 
         For symmetric keys: requires the secret key.
@@ -42,7 +45,7 @@ class Key(ABC):
 
     @classmethod
     @abstractmethod
-    def import_verifying_key(cls, key: bytes | str) -> Self:
+    def import_verifying_key(cls, key: bytes | str, *, allow_weak: bool = False) -> Self:
         """Make a Key instance from the component needed for JWT verification.
 
         For symmetric keys: requires the secret key.
@@ -72,33 +75,45 @@ class Key(ABC):
             f"{self.__class__.__name__} must implement _prepare_key()"
         )  # pragma: no cover
 
+    def _refuse_weak_key(self, message: str, stacklevel: int) -> None:
+        if not self.allow_weak:
+            raise InvalidKeyError(
+                f"{message}. If it cannot be replaced yet, import it with allow_weak=True"
+            )
+        warnings.warn(message, KeyLengthSecurityWarning, stacklevel=stacklevel)
+
     @classmethod
     def import_key(
         cls,
         private_key: bytes | str | None = None,
         public_key: bytes | str | None = None,
         derive_public_key: bool = True,
+        *,
+        allow_weak: bool = False,
     ) -> Self:
         """Make a Key instance by importing key(s).
 
         When importing an asymmetric key, if only the private key is provided,
         the public key will be derived from it unless derive_public_key is False.
-        If both private_key and public_key are provided and derive_public_key is True,
-        they will be checked against each other for consistency.
+        If both private_key and public_key are provided, they must match.
+
+        A key that is too short to be safe is refused. With allow_weak, it is accepted with a
+        warning: this is for a key that cannot be replaced yet.
         """
 
         if private_key is None and public_key is None:
-            raise ValueError("No key was provided")
+            raise InvalidKeyError("No key was provided")
 
         if private_key is not None:
             private_key = as_bytes(private_key)
             if len(private_key) == 0:
-                raise ValueError("Private key must not be empty")
+                raise InvalidKeyError("Private key must not be empty")
         if public_key is not None:
             public_key = as_bytes(public_key)
             if len(public_key) == 0:
-                raise ValueError("Public key must not be empty")
+                raise InvalidKeyError("Public key must not be empty")
         key = cls()
+        key.allow_weak = allow_weak
         key._prepare_key(private_key, public_key, derive_public_key)
         return key
 
@@ -162,13 +177,16 @@ def is_asymmetric_key(data: bytes) -> bool:
 
 
 class SymmetricKey(Key):
-    @classmethod
-    def import_signing_key(cls, key: bytes | str) -> Self:
-        return cls.import_key(key)
+    # the shortest hash output of the HMAC algorithms (RFC 7518, section 3.2)
+    MIN_BYTES: ClassVar[int] = 32
 
     @classmethod
-    def import_verifying_key(cls, key: bytes | str) -> Self:
-        return cls.import_key(key)
+    def import_signing_key(cls, key: bytes | str, *, allow_weak: bool = False) -> Self:
+        return cls.import_key(key, allow_weak=allow_weak)
+
+    @classmethod
+    def import_verifying_key(cls, key: bytes | str, *, allow_weak: bool = False) -> Self:
+        return cls.import_key(key, allow_weak=allow_weak)
 
     def _prepare_key(self, secret_key: bytes, _, __) -> None:
         if _ is not None:
@@ -183,13 +201,11 @@ class SymmetricKey(Key):
                 "The specified key is the JSON text of a JWK or of a set of JWKs and"
                 " should not be used as an HMAC secret."
             )
-        if len(secret_key) < 14:
-            # https://csrc.nist.gov/publications/detail/sp/800-131a/rev-2/final
-            warnings.warn(
+        if len(secret_key) < self.MIN_BYTES:
+            self._refuse_weak_key(
                 f"HMAC key size is {len(secret_key) * 8} bits. "
-                "Key size should be >= 112 bits for security",
-                KeyLengthSecurityWarning,
-                stacklevel=3,
+                f"Key size must be >= {self.MIN_BYTES * 8} bits for security",
+                stacklevel=4,
             )
         self.private_key = secret_key
 
@@ -205,7 +221,7 @@ class OctKey(SymmetricKey):
 
         Args:
             key_size: The size of the key in bytes. Default is 32 bytes (256 bits).
-                      Recommended values:
+                      Smallest accepted values:
                       - 32 bytes (256 bits) for HS256
                       - 48 bytes (384 bits) for HS384
                       - 64 bytes (512 bits) for HS512
@@ -263,7 +279,7 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
 
     @abstractmethod
     def check_key_security(self, key: PrivateKeyType | PublicKeyType) -> None:
-        """Check key for security issues and emit warnings if needed.
+        """Check key for security issues, and refuse it if needed.
 
         Args:
             key: The key object to check (private or public)
@@ -276,22 +292,22 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
         ...  # pragma: no cover
 
     @classmethod
-    def import_signing_key(cls, key: bytes | str) -> Self:
-        return cls.import_private_key(key)
+    def import_signing_key(cls, key: bytes | str, *, allow_weak: bool = False) -> Self:
+        return cls.import_private_key(key, allow_weak=allow_weak)
 
     @classmethod
-    def import_verifying_key(cls, key: bytes | str) -> Self:
-        return cls.import_public_key(key)
+    def import_verifying_key(cls, key: bytes | str, *, allow_weak: bool = False) -> Self:
+        return cls.import_public_key(key, allow_weak=allow_weak)
 
     @classmethod
-    def import_private_key(cls, key: bytes | str) -> Self:
+    def import_private_key(cls, key: bytes | str, *, allow_weak: bool = False) -> Self:
         """Make a Key instance from PEM private key."""
-        return cls.import_key(key, None, derive_public_key=False)
+        return cls.import_key(key, None, derive_public_key=False, allow_weak=allow_weak)
 
     @classmethod
-    def import_public_key(cls, key: bytes | str) -> Self:
+    def import_public_key(cls, key: bytes | str, *, allow_weak: bool = False) -> Self:
         """Make a Key instance from PEM public key."""
-        return cls.import_key(None, key)
+        return cls.import_key(None, key, allow_weak=allow_weak)
 
     def _prepare_key(
         self,
@@ -311,7 +327,7 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
                 self._public_key_obj = derived_obj
                 self.public_key = derived_pem
 
-            if public_key is not None and derive_public_key:
+            if public_key is not None:
                 # check public key matches derived from private key
                 loaded_public_key_obj = self._load_pem_public_key_common(public_key)
                 derived_obj, derived_pem = self._derive_public_key_from_private()
@@ -414,6 +430,8 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
         Returns:
             bytes: The public key in PEM format (SubjectPublicKeyInfo)
         """
+        if self._public_key_obj is None and self._private_key_obj is not None:
+            return self._derive_public_key_from_private()[1]
         public_key_obj = self._get_public_key()
         return public_key_obj.public_bytes(
             encoding=serialization.Encoding.PEM,
@@ -455,11 +473,16 @@ class RSAKey(AsymmetricKey["rsa.RSAPrivateKey", "rsa.RSAPublicKey"]):
         return (rsa.RSAPublicKey,)
 
     def check_key_security(self, key: rsa.RSAPrivateKey | rsa.RSAPublicKey) -> None:
+        public_key = key.public_key() if isinstance(key, rsa.RSAPrivateKey) else key
+        numbers = public_key.public_numbers()
+        # with an exponent of 1, anyone can make a signature. Some versions of cryptography
+        # load such a key.
+        if numbers.e < 3 or numbers.e % 2 == 0 or numbers.n % 2 == 0:
+            raise InvalidKeyError("RSA key has an invalid exponent or modulus")
         if key.key_size < 2048:
-            warnings.warn(
+            self._refuse_weak_key(
                 f"RSA key size is {key.key_size} bits. "
-                "Key size should be >= 2048 bits for security",
-                KeyLengthSecurityWarning,
+                "Key size must be >= 2048 bits for security",
                 stacklevel=5,
             )
 

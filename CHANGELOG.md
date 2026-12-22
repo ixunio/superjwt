@@ -8,6 +8,11 @@
 
 - **(breaking)** The text of `ClaimsValidationError` and `HeadersValidationError` no longer contains the values that were refused, which can be personal data. They are in the new `validation_errors` attribute
 
+*Algorithm & Key*
+
+- **(breaking)** :lock: A key that is too short is refused with an `InvalidKeyError`, where it only gave a warning or nothing: an HMAC secret shorter than the hash of the algorithm (32 bytes for `HS256`, 48 for `HS384`, 64 for `HS512`), or an RSA key under 2048 bits. A key that cannot be replaced yet can be imported with `allow_weak=True`
+- **(breaking)** A missing or empty key raises an `InvalidKeyError`, no longer a `ValueError`
+
 ### Fixes (🐛)
 
 *JWT & Validation*
@@ -36,6 +41,9 @@
 - PEM detection now matches what `cryptography` accepts (whitespace before END marker, CR-only line endings, single-line PEM): `OctKey` rejects such keys and `RSAKey`, `ECKey`, `OKPKey` accept them
 - `OctKey` also rejects a public key in another format than PEM: DER, Base64 without the PEM markers, JWK and JWKS, OpenSSH security keys, and OpenSSH keys after a byte order mark, spaces or `authorized_keys` options
 - A PEM key with spaces before it loads with every supported version of `cryptography`
+- :lock: An RSA public key with an exponent of 1 is refused: with such a key, anyone can sign. Old versions of `cryptography` load it
+- `import_key()` ignored the public key when it was given with a private key and `derive_public_key=False`
+- `export_public_key_pem()` works on a key that only has its private part, as documented
 
 ## v0.8.0 (2026-01-29)
 

@@ -1,13 +1,11 @@
 """Tests for superjwt.keys module."""
 
-import warnings
-
 import pytest
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 from superjwt import Alg, encode
-from superjwt.exceptions import InvalidKeyError, KeyLengthSecurityWarning, SuperJWTError
+from superjwt.exceptions import InvalidKeyError, SuperJWTError
 from superjwt.keys import ECKey, OctKey, OKPKey, RSAKey
 
 
@@ -40,16 +38,9 @@ class TestOctKey:
         assert key.private_key == secret.encode()
         assert key.public_key == b""
 
-    def test_oct_key_short_key_warning(self):
-        """Test that short keys trigger a security warning."""
-        with pytest.warns(
-            KeyLengthSecurityWarning, match="Key size should be >= 112 bits"
-        ):
-            OctKey.import_key(b"short")
-
     def test_oct_key_none_raises_error(self):
-        """Test that None raises ValueError."""
-        with pytest.raises(ValueError, match="No key was provided"):
+        """Test that None raises InvalidKeyError."""
+        with pytest.raises(InvalidKeyError, match="No key was provided"):
             OctKey.import_key(None)  # type: ignore
 
     def test_oct_key_rejects_pem_format(self):
@@ -94,19 +85,6 @@ MIIEpAIBAAKCAQEA4Z9v...
         ):
             OctKey.import_key(ssh_key)
 
-    def test_oct_key_sufficient_length(self):
-        """Test that sufficiently long keys don't trigger warnings."""
-        # 14 bytes = 112 bits (minimum)
-        secret = b"a" * 14
-        with warnings.catch_warnings(record=True) as warning_list:
-            warnings.simplefilter("always")
-            OctKey.import_key(secret)
-        # Filter out any warnings that are KeyLengthSecurityWarning
-        key_warnings = [
-            w for w in warning_list if issubclass(w.category, KeyLengthSecurityWarning)
-        ]
-        assert len(key_warnings) == 0
-
     def test_oct_key_import_signing_key(self):
         """Test importing OctKey via import_signing_key."""
         secret = b"my-secret-key-at-least-32-bytes-long"
@@ -115,8 +93,8 @@ MIIEpAIBAAKCAQEA4Z9v...
         assert key.private_key == secret
 
     def test_oct_key_empty_public_key_raises_error(self):
-        """Test that empty public_key parameter raises ValueError."""
-        with pytest.raises(ValueError, match="Public key must not be empty"):
+        """Test that empty public_key parameter raises InvalidKeyError."""
+        with pytest.raises(InvalidKeyError, match="Public key must not be empty"):
             OctKey.import_key(None, b"")
 
     def test_oct_key_public_key_not_allowed(self):
@@ -322,8 +300,8 @@ invalid base64 data!!!
         assert key_public.public_numbers() == original_public.public_numbers()
 
     def test_rsa_key_none_raises_error(self):
-        """Test that None raises ValueError."""
-        with pytest.raises(ValueError, match="No key was provided"):
+        """Test that None raises InvalidKeyError."""
+        with pytest.raises(InvalidKeyError, match="No key was provided"):
             RSAKey.import_key(None)  # type: ignore
 
     def test_rsa_key_both_keys_valid_match(
@@ -400,25 +378,9 @@ CORRUPTED_DATA_HERE_NOT_VALID_BASE64!!!
         with pytest.raises(InvalidKeyError, match=r"Key must be an RSA public key"):
             RSAKey.import_key(public_key=ec_public_key_pem)
 
-    def test_rsa_key_small_key_warning_private(self, rsa_1024_weak_key):
-        """Test that small RSA private key triggers security warning."""
-        with pytest.warns(
-            KeyLengthSecurityWarning,
-            match=r"RSA key size is 1024 bits.*should be >= 2048 bits",
-        ):
-            RSAKey.import_key(rsa_1024_weak_key["private_pem"])
-
-    def test_rsa_key_small_key_warning_public(self, rsa_1024_weak_key):
-        """Test that small RSA public key triggers security warning."""
-        with pytest.warns(
-            KeyLengthSecurityWarning,
-            match=r"RSA key size is 1024 bits.*should be >= 2048 bits",
-        ):
-            RSAKey.import_key(public_key=rsa_1024_weak_key["public_pem"])
-
     def test_rsa_key_empty_public_key_raises_error(self):
-        """Test that empty public_key parameter raises ValueError."""
-        with pytest.raises(ValueError, match="Public key must not be empty"):
+        """Test that empty public_key parameter raises InvalidKeyError."""
+        with pytest.raises(InvalidKeyError, match="Public key must not be empty"):
             RSAKey.import_key(None, b"")
 
     def test_rsa_key_public_keys_match_returns_true(self, rsa_private_key_pkcs1):
@@ -595,8 +557,8 @@ invalid base64 data!!!
         assert key_public.public_numbers() == original_public.public_numbers()
 
     def test_ec_key_none_raises_error(self):
-        """Test that None raises ValueError."""
-        with pytest.raises(ValueError, match="No key was provided"):
+        """Test that None raises InvalidKeyError."""
+        with pytest.raises(InvalidKeyError, match="No key was provided"):
             ECKey.import_key(None)  # type: ignore
 
     def test_ec_key_both_keys_valid_match(self, ec_private_key_p256, ec_public_key_p256):
@@ -672,8 +634,8 @@ CORRUPTED_DATA_HERE_NOT_VALID_BASE64!!!
             ECKey.import_key(public_key=rsa_public_key_pem)
 
     def test_ec_key_empty_public_key_raises_error(self):
-        """Test that empty public_key parameter raises ValueError."""
-        with pytest.raises(ValueError, match="Public key must not be empty"):
+        """Test that empty public_key parameter raises InvalidKeyError."""
+        with pytest.raises(InvalidKeyError, match="Public key must not be empty"):
             ECKey.import_key(None, b"")
 
     def test_ec_key_public_keys_match_returns_true(self, ec_private_key_p256):
@@ -884,8 +846,8 @@ invalid base64 data!!!
         )
 
     def test_okp_key_none_raises_error(self):
-        """Test that None raises ValueError."""
-        with pytest.raises(ValueError, match="No key was provided"):
+        """Test that None raises InvalidKeyError."""
+        with pytest.raises(InvalidKeyError, match="No key was provided"):
             OKPKey.import_key(None)  # type: ignore
 
     def test_okp_key_both_keys_valid_match(
@@ -963,8 +925,8 @@ CORRUPTED_DATA_HERE_NOT_VALID_BASE64!!!
             OKPKey.import_key(public_key=rsa_public_key_pem)
 
     def test_okp_key_empty_public_key_raises_error(self):
-        """Test that empty public_key parameter raises ValueError."""
-        with pytest.raises(ValueError, match="Public key must not be empty"):
+        """Test that empty public_key parameter raises InvalidKeyError."""
+        with pytest.raises(InvalidKeyError, match="Public key must not be empty"):
             OKPKey.import_key(None, b"")
 
     def test_okp_key_public_keys_match_returns_true(self, ed25519_key_pair):
@@ -1045,13 +1007,13 @@ class TestKeyFormatEdgeCases:
 
     def test_empty_key_data(self):
         """Test that empty key data raises appropriate error."""
-        with pytest.raises(ValueError, match="must not be empty"):
+        with pytest.raises(InvalidKeyError, match="must not be empty"):
             RSAKey.import_private_key(b"")
 
-        with pytest.raises(ValueError, match="must not be empty"):
+        with pytest.raises(InvalidKeyError, match="must not be empty"):
             ECKey.import_key(b"")
 
-        with pytest.raises(ValueError, match="must not be empty"):
+        with pytest.raises(InvalidKeyError, match="must not be empty"):
             OctKey.import_key(b"")
 
     def test_invalid_pem_format(self):
@@ -1096,44 +1058,17 @@ MAwGCCqGSIb3DQIJBQAwHQYJYIZIAWUDBAEqBBCTOZ5PVfF8CWTcqHPJgmFpBIIE
         with pytest.raises(InvalidKeyError):
             RSAKey.import_private_key(rsa_2048_key_pair.public_pem)
 
-    def test_oct_key_minimum_size(self):
-        """Test OctKey validation for minimum key size."""
-        # HMAC keys should be at least 256 bits (32 bytes) for HS256
-        short_key = b"tooshort"  # Only 8 bytes
-
-        # Should still import but might not be secure
-        key = OctKey.import_key(short_key)
-        assert key.name == "oct"
-
     def test_oct_key_various_encodings(self):
         """Test OctKey import with various byte encodings."""
         # Raw bytes
-        raw_bytes = b"this_is_a_secure_secret_key_32b"
+        raw_bytes = b"this_is_a_secure_secret_key_32bytes"
         key1 = OctKey.import_key(raw_bytes)
         assert key1.name == "oct"
 
         # UTF-8 string
-        utf8_string = "unicode_key_秘密_🔑"
+        utf8_string = "unicode_key_秘密_🔑_with_enough_bytes"
         key2 = OctKey.import_key(utf8_string)
         assert key2.name == "oct"
-
-    def test_rsa_key_size_validation(self):
-        """Test that RSA keys of various sizes are handled correctly."""
-        # 1024-bit key (considered weak)
-        from cryptography.hazmat.primitives.asymmetric import rsa
-
-        weak_key = rsa.generate_private_key(public_exponent=65537, key_size=1024)
-        from cryptography.hazmat.primitives import serialization
-
-        weak_pem = weak_key.private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.PKCS8,
-            encryption_algorithm=serialization.NoEncryption(),
-        )
-
-        # Should import successfully (library doesn't enforce minimum)
-        key = RSAKey.import_private_key(weak_pem)
-        assert key.name == "RSA"
 
     def test_ec_curve_mismatch_detection(self, ec_p256_key_pair, ec_p384_key_pair):
         """Test that EC curve mismatches are properly detected."""
@@ -1185,19 +1120,6 @@ MAwGCCqGSIb3DQIJBQAwHQYJYIZIAWUDBAEqBBCTOZ5PVfF8CWTcqHPJgmFpBIIE
 
         # Compare with original
         assert derived_public_pem == ec_p256_key_pair.public_pem
-
-    def test_oct_key_length_properties(self):
-        """Test OctKey length reporting for different key sizes."""
-        key_16 = OctKey.import_key(b"0123456789abcdef")  # 16 bytes = 128 bits
-        key_32 = OctKey.import_key(
-            b"0123456789abcdef0123456789abcdef"
-        )  # 32 bytes = 256 bits
-        key_64 = OctKey.import_key(b"0123456789abcdef" * 4)  # 64 bytes = 512 bits
-
-        # Verify keys import successfully
-        assert key_16.name == "oct"
-        assert key_32.name == "oct"
-        assert key_64.name == "oct"
 
     def test_invalid_base64_in_pem(self):
         """Test handling of invalid base64 data in PEM format."""

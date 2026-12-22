@@ -33,6 +33,32 @@ See [What is best, and why](./jwt/signing-algorithms.md#what-is-best-and-why)?
 
 ---
 
+## Key Sizes
+
+A key that is too short is refused with an [`InvalidKeyError`](error-handling.md#invalidkeyerror), when it is imported or when it is used:
+
+| Algorithm | Smallest key |
+| --------- | ------------ |
+| `HS256` | 32 bytes |
+| `HS384` | 48 bytes |
+| `HS512` | 64 bytes |
+| `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512` | 2048 bits |
+
+These are the sizes required by [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518). Whoever has a single token can try to guess a short secret on their own computer, then sign any token.
+
+/// details | You cannot replace a short key yet
+    type: example
+
+Import it with `allow_weak=True`, which only gives a warning, and replace it as soon as you can:
+
+```python
+from superjwt import Alg, OctKey, encode
+
+key = OctKey.import_key("an-old-short-secret", allow_weak=True)
+compact = encode({"sub": "user"}, key, Alg.HS256)
+```
+///
+
 ## How to Generate Keys
 
 ### Secret Key 🔄

@@ -9,9 +9,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import (
     encode_dss_signature,
 )
 
-from superjwt.exceptions import (
-    SuperJWTError,
-)
+from superjwt.exceptions import InvalidKeyError, SuperJWTError
 from superjwt.keys import ECKey, Key, OctKey, OKPKey, RSAKey
 from superjwt.utils import decode_integer, encode_integer
 
@@ -82,6 +80,14 @@ class HMACAlgorithm(BaseJWSAlgorithm[OctKey]):
     def check_key(self, key: OctKey) -> None:
         if not isinstance(key, OctKey):
             raise SuperJWTError("Key must be an OctKey for HMAC algorithms")
+        min_bytes = self.hash_algorithm.digest_size
+        if len(key.private_key) < min_bytes and not key.allow_weak:
+            # https://www.rfc-editor.org/rfc/rfc7518#section-3.2
+            raise InvalidKeyError(
+                f"HMAC key size is {len(key.private_key) * 8} bits. Key size must be >= "
+                f"{min_bytes * 8} bits for {self.name}. If it cannot be replaced yet, "
+                "import it with OctKey.import_key(key, allow_weak=True)"
+            )
 
     def sign(self, data: bytes, key: OctKey) -> bytes:
         self.check_key(key)

@@ -499,6 +499,8 @@ except InvalidKeyError as e:
 ```
 ///
 
+It is also raised for a key that is missing, empty or too short to be safe: see [Key Sizes](algorithms.md#key-sizes).
+
 ---
 
 ## Warnings
@@ -511,7 +513,7 @@ Base warning for security concerns.
 ### `KeyLengthSecurityWarning`
 <small>*inherits from `SecurityWarning`*</small>
 
-Raised when a key length/size is deemed insufficient but working.
+Given when a key that is too short to be safe is imported with `allow_weak=True`. Without it, such a key raises an [`InvalidKeyError`](#invalidkeyerror).
 
 /// details | Code Example
     type: example
@@ -525,13 +527,13 @@ from superjwt.exceptions import KeyLengthSecurityWarning
 with warnings.catch_warnings(record=True) as w:
     warnings.simplefilter("always")
     
-    # Use a very short key (less than 112 bits / 14 bytes)
+    # Use a very short key (less than 256 bits / 32 bytes)
     weak_key = "short"  # Only 5 bytes
-    OctKey.import_key(weak_key)
+    OctKey.import_key(weak_key, allow_weak=True)
     
     # Check if SecurityWarning was raised
     if len(w) > 0 and issubclass(w[-1].category, KeyLengthSecurityWarning):
         print(w[-1].message)
-        #> HMAC key size is 40 bits. Key size should be >= 112 bits for security
+        #> HMAC key size is 40 bits. Key size must be >= 256 bits for security
 ```
 ///

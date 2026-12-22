@@ -249,7 +249,7 @@ def test_encode_decode_pydantic_claims(claims_dict: dict[str, Any], secret_key: 
 
 
 def test_decode_invalid_signature(claims: JWTCustomClaims, secret_key: str):
-    wrong_key = "wrongkey_but_long_enough"
+    wrong_key = "wrongkey_but_long_enough_to_be_used"
     compact = encode(claims, secret_key, Alg.HS256)
 
     with pytest.raises(SignatureVerificationError):

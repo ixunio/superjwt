@@ -83,7 +83,7 @@ def secret_key_random() -> str:
 
 @pytest.fixture
 def secret_key() -> str:
-    return "test-secret-key-32-bytes-long!!"
+    return "test-secret-key-which-is-64-bytes-long-as-HS512-needs-it-so-long"
 
 
 @pytest.fixture

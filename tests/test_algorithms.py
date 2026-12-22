@@ -206,18 +206,20 @@ class TestHMACAlgorithms:
         assert len(signature) == 32  # SHA-256 produces 32 bytes
         assert algorithm.verify(test_data, signature, secret_key) is True
 
-    def test_hs384_sign_and_verify(self, secret_key, test_data):
+    def test_hs384_sign_and_verify(self, test_data):
         """Test HS384 algorithm signing and verification."""
         algorithm = HS384Algorithm()
+        secret_key = algorithm.generate_key()
         signature = algorithm.sign(test_data, secret_key)
 
         assert isinstance(signature, bytes)
         assert len(signature) == 48  # SHA-384 produces 48 bytes
         assert algorithm.verify(test_data, signature, secret_key) is True
 
-    def test_hs512_sign_and_verify(self, secret_key, test_data):
+    def test_hs512_sign_and_verify(self, test_data):
         """Test HS512 algorithm signing and verification."""
         algorithm = HS512Algorithm()
+        secret_key = algorithm.generate_key()
         signature = algorithm.sign(test_data, secret_key)
 
         assert isinstance(signature, bytes)
@@ -382,7 +384,7 @@ class TestRSAAlgorithms:
         )  # Should not raise
 
         # Try with wrong key type
-        oct_key = OctKey.import_key(b"test-secret")
+        oct_key = OctKey.import_key(b"test-secret" * 6)
         with pytest.raises(SuperJWTError, match="Key must be a RSAKey for algorithm"):
             algorithm.check_key(oct_key)  # type: ignore
 
@@ -622,7 +624,7 @@ class TestRSAPSSAlgorithms:
         """Test that PS algorithms validate key types."""
         algo = PS256Algorithm()
 
-        oct_key = OctKey.import_key(b"test-secret")
+        oct_key = OctKey.import_key(b"test-secret" * 6)
         with pytest.raises(SuperJWTError, match="Key must be a RSAKey for algorithm"):
             algo.check_key(oct_key)  # type: ignore
 
@@ -787,7 +789,7 @@ class TestECDSAAlgorithms:
         """Test that ECDSA check_key validates key type."""
         algorithm = ES256Algorithm()
         ec_key = ec_p256_key_pair.key_instance_from_private_pem
-        oct_key = OctKey.import_key(b"secret")
+        oct_key = OctKey.import_key(b"secret" * 11)
 
         # Should not raise for ECKey
         algorithm.check_key(ec_key)
@@ -949,7 +951,7 @@ class TestEdDSAAlgorithms:
         """Test that EdDSA check_key validates key type."""
         algorithm = Ed25519Algorithm()
         okp_key = ed25519_key_pair.key_instance_from_private_pem
-        oct_key = OctKey.import_key(b"secret")
+        oct_key = OctKey.import_key(b"secret" * 11)
 
         # Should not raise for OKPKey
         algorithm.check_key(okp_key)
