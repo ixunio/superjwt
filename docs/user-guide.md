@@ -1112,7 +1112,7 @@ The `ValidationConfig` class allows you to configure validation by injecting a P
 
 | Configuration&nbsp;Argument | Type | Default | Description |
 |---|---|---|---|
-| `model` | `type[JWTBaseModel] | None` | `None` | The Pydantic model to use for validation. |
+| `model` | `type[JWTBaseModel] | None` | `None` | The Pydantic model to use for validation. `None` is the default model: `JWTClaims` for claims, `JOSEHeader` for headers. |
 | `leeway` | `float` | `5.0` | A constant added to `iat`, `nbf`, and `exp` during validation to account for clock skew. |
 | `allow_future_iat` | `bool` | `False` | If `False`, validation fails if `iat` is in the future. |
 | `now` | `datetime | None` | `None` | Spoof current time with a custom datetime for testing purposes. |

@@ -664,7 +664,7 @@ def test_validation_config_default_initialization():
     validation = ValidationConfig()
 
     assert validation.enabled is True
-    assert validation.model is JWTBaseModel
+    assert validation.model is None
     assert validation.forward_pydantic_model is True
     assert validation.leeway is None
     assert validation.allow_future_iat is None

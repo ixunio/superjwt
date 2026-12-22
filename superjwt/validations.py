@@ -294,13 +294,17 @@ class JWTClaims(JWTClaimsModel):
 
 
 class ValidationConfig:
-    """JWT validation configuration (immutable from library perspective)."""
+    """JWT validation configuration (immutable from library perspective).
+
+    Without a model, the default one is used: JWTClaims for claims, JOSEHeader for headers.
+    To check nothing but the signature, use Validation.DISABLE.
+    """
 
     def __init__(
         self,
         *,
         enabled: bool = True,
-        model: type[JWTBaseModel] = JWTBaseModel,
+        model: type[JWTBaseModel] | None = None,
         forward_pydantic_model: bool = True,
         now: datetime | None = None,
         leeway: float | None = None,
@@ -469,7 +473,7 @@ class Validation:
         # 2. case CUSTOM (ValidationConfig instance sent explicitly)
         elif isinstance(validation, ValidationConfig):
             enabled = validation.enabled
-            model = validation.model
+            model = validation.model or default_validation
             forward_pydantic_model = validation.forward_pydantic_model
             now = validation.now
             leeway = validation.leeway
