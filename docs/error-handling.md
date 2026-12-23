@@ -483,7 +483,7 @@ except InvalidAlgorithmError as e:
 ### `AlgorithmNotSupportedError`
 <small>*inherits from `InvalidAlgorithmError`*</small>
 
-Raised when an algorithm exists in the specification but is not yet implemented in the library.
+Raised for `EdDSA`, an algorithm name that exists in the specification but that the library does not support: [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864) replaced it by `Ed25519` and `Ed448`.
 
 /// details | Code Example
     type: example
@@ -493,12 +493,11 @@ from superjwt import Alg
 from superjwt.exceptions import AlgorithmNotSupportedError
 
 try:
-    # EdDSA is a valid JWS algorithm but is deprecated and not implemented
     alg = Alg.EdDSA
     alg.get_instance()
 except AlgorithmNotSupportedError as e:
     print(e)
-    #> JWS Algorithm 'EdDSA' is not yet implemented
+    #> Algorithm 'EdDSA' is not supported: it was replaced by 'Ed25519' and 'Ed448' (RFC 9864)
 ```
 ///
 
@@ -507,7 +506,7 @@ except AlgorithmNotSupportedError as e:
 ### `InvalidKeyError`
 <small>*inherits from `SuperJWTError`*</small>
 
-Raised when the provided key format is invalid for the selected algorithm.
+Raised when a key is refused: its format is not valid, it does not fit the selected algorithm, or it cannot sign or verify.
 
 /// details | Code Example
     type: example

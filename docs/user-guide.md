@@ -10,8 +10,8 @@ The function `encode()` produces a compact (three-part) signed JWT/JWS.
 | `algorithm` | `Alg` \| `str` | The signing algorithm (e.g., `Alg.HS256` or `"HS256"`). |
 | `headers` | `JOSEHeader` \| `dict` \| `None` | *(optional)* Custom JOSE headers. |
 | `detach_payload` | `bool` | *(optional)* If `True`, produces a detached payload JWT. |
-| `validation` | `type[JWTBaseModel]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for claims. If `claims` is a Pydantic model it is validated automatically. |
-| `headers_validation` | `type[JOSEHeader]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. If `headers` is a Pydantic model it is validated automatically. Not used when `headers` is not given and the key has no `kid`: the default headers are written. |
+| `validation` | `type[JWTBaseModel]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for claims. By default, a Pydantic instance is validated against its own model and a `dict` against `JWTClaims`. |
+| `headers_validation` | `type[JOSEHeader]`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. By default, a Pydantic instance is validated against its own model and a `dict` against `JOSEHeader`. Not used when `headers` is not given and the key has no `kid`: the default headers are written. |
 ///
 
 ### Examples
@@ -107,7 +107,7 @@ print(inspect(compact).payload)
 #> {'sub': 'Alice', 'jti': 'jwt-id', 'custom_claim': 'a string', 'custom_date': 1766536919}
 ```
 
-1. Without a custom Pydantic model, you cannot pass a Python `datetime` object and have it is automatically serialized as a UNIX timestamp.
+1. Without a custom Pydantic model, you cannot pass a Python `datetime` object and have it automatically serialized as a UNIX timestamp.
 
 /// tip | Extra claims
 The `JWTClaims` Pydantic model is configured with `extra="allow"`, which allows adding custom claims without explicit definition. These custom claims will not have validation rules during `encode()` or `decode()`. To include validation, use a custom model that inherits from `JWTClaims`. See [Pydantic Models](#pydantic-models) and [Validation](#validation).
@@ -143,7 +143,7 @@ print(inspect(compact).payload)
 #> {'sub': 1234, 'user_id': 'd134196e-f27e-4c0b-a7b8-fedca264e51f', 'custom_date': 1767225599}
 ```
 
-1. We passed a Python `datetime` to the `JWTDatetime` field `'custom_date'`. It is automatically serialized as a timestamp in the JSON output. See [Datetime Fields](#datetime-fields).
+1. We passed a Python `datetime` to the `JWTDatetimeInt` field `'custom_date'`. It is automatically serialized as a timestamp in the JSON output. See [Datetime Fields](#datetime-fields).
 
 ///
 
@@ -255,11 +255,11 @@ The function `decode()` decodes and verifies a compact (three-part) signed JWT/J
 | &nbsp;Function&nbsp;Parameters&nbsp; | Type | Description |
 | :--- | :--- | :--- |
 | `compact` | `bytes` \| `str` | The JWT compact token to decode. |
-| `key` | `Key` \| `bytes` \| `str` | The key to verify the JWT with (a secret key, a private key in PEM format, or a `Key` instance). |
+| `key` | `Key` \| `bytes` \| `str` | The key to verify the JWT with (a secret key, a public key in PEM format, or a `Key` instance). |
 | `algorithm` | `Alg` \| `str` | The verifying algorithm (e.g., `Alg.HS256` or `"HS256"`). |
 | `with_detached_payload` | `bytes` \| `str` \| `dict`<br> &nbsp;&nbsp;\| `JWTBaseModel` \| `None` | *(optional)* The detached payload, if the token was encoded without its payload. See [Detached Payload](#detached-payload). |
 | `validation` | `type[JWTBaseModel]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for claims. See [Validation](#validation). |
-| `headers_validation` | `type[JOSEHeader]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. By default, headers are validated against `JOSEHeader`. |
+| `headers_validation` | `type[JOSEHeader]`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. By default, headers are validated against `JOSEHeader`. |
 ///
 
 /// tip | JWT Signature Verification
@@ -557,17 +557,12 @@ Properties:
     Headers are validated against this model when `headers_validation` is not set in `decode()`.
 - **Critical Headers**<br>
     A token can list in `'crit'` the headers that its reader must understand. SuperJWT refuses the token unless your own headers model declares them.
-    ```
 
 - **No Support for `b64=false`**
 
-<h3><code style="font-size:1.1em">JWTClaimsModel</code></h3>
-
-Inherits from `JWTBaseModel`: an internal model that defines all standard JWT [registered claims](jwt/content.md#registered-claims).
-
 ### <code style="font-size:1.1em">JWTClaims</code>
 
-Inherits from `JWTClaimsModel` and defines a compliant JWT claims set.
+Inherits from `JWTBaseModel` and defines a compliant JWT claims set, with all the standard [registered claims](jwt/content.md#registered-claims).
 
 Properties:
 
@@ -578,9 +573,9 @@ Properties:
     - `'iss'`, optional `str`
     - `'sub'`, optional `str`
     - `'aud'`, optional `str` or `list[str]`
-    - `'iat'`, optional `JWTDatetime`
-    - `'nbf'`, optional `JWTDatetime`
-    - `'exp'`, optional `JWTDatetime`
+    - `'iat'`, optional `JWTDatetimeInt`
+    - `'nbf'`, optional `JWTDatetimeInt`
+    - `'exp'`, optional `JWTDatetimeInt`
     - `'jti'`, optional `str`
     ///
 
@@ -790,7 +785,7 @@ class CustomHeaders(JOSEHeader):
 headers = CustomHeaders(alg=Alg.HS512, session_id="sess-123456")
 headers.session_id = 123456
 print(headers.to_dict())
-#> {'alg': 'HS512', 'typ': 'JWT', 'session_id': 'sess-123456'}
+#> {'alg': 'HS512', 'typ': 'JWT', 'session_id': 123456}
 
 try:
     headers.revalidate()  # --> ❌ fails (1)
@@ -819,7 +814,7 @@ class CustomHeaders(JOSEHeader):
 headers = CustomHeaders(alg=Alg.HS512, session_id="sess-123456")
 headers.session_id = 123456
 print(headers.to_dict())
-#> {'alg': 'HS512', 'typ': 'JWT', 'session_id': '123456'}
+#> {'alg': 'HS512', 'typ': 'JWT', 'session_id': 123456}
 
 try:
     encode({}, secret_key, Alg.HS512, headers=headers)  # --> ❌ fails (1)
@@ -911,8 +906,8 @@ print(inspect(invalid_compact).payload)
 #> {'permissions': ['dev', 'analyst'], 'exp': 2113267250} ⚡ (1)
 
 decoded = decode(invalid_compact, secret_key, Alg.HS256)  # --> 🤔 passes (2)
-print(decoded)
-#> {'permissions': ['dev', 'analyst'], 'exp': 2113267250}
+print(decoded.to_dict())
+#> {'exp': 2113267250, 'permissions': ['dev', 'analyst']}
 
 decoded_claims = MyJWTClaims.model_construct(**decoded.to_dict())
 
@@ -1109,20 +1104,21 @@ decoded: JWTBaseModel = decode(
 3. By default, decoding validates claims in the JWT against `JWTClaims`. Use `Validation.DISABLE` to skip validation.
 
 /// note
+`Validation.DISABLE` is the only way to disable validation: `None` raises a `TypeError`.
+
 Even with validation disabled, the signature is always verified when using `decode()`. To view token content without verification, use the [`inspect()` function](#inspecting-tokens).
 ///
 
 ### Validation Config
 
-The `ValidationConfig` class allows you to configure validation by injecting a Pydantic model and additional settings.
+The `ValidationConfig` class allows you to configure the validation of claims by injecting a Pydantic model and additional settings.
 
 | Configuration&nbsp;Argument | Type | Default | Description |
 |---|---|---|---|
-| `model` | `type[JWTBaseModel] | None` | `None` | The Pydantic model to use for validation. `None` is the default model: `JWTClaims` for claims, `JOSEHeader` for headers. |
+| `model` | `type[JWTBaseModel] | None` | `None` | The Pydantic model to use for validation. `None` is the default one: the own model of a Pydantic instance given to `encode()`, otherwise `JWTClaims`. |
 | `leeway` | `float` | `5.0` | A constant added to `iat`, `nbf`, and `exp` during validation to account for clock skew. |
 | `allow_future_iat` | `bool` | `False` | If `False`, validation fails if `iat` is in the future. |
 | `now` | `datetime | None` | `None` | Spoof current time with a custom datetime for testing purposes. |
-| `forward_pydantic_model` | `bool` | `True` | Only for `encode()` with a Pydantic instance. If `True`, the instance is validated against its own model, and `model` is not used. Set it to `False` to validate it against `model`. |
 
 ```python
 from superjwt import Alg, JWTClaims, ValidationConfig, decode
@@ -1397,7 +1393,7 @@ print(decoded.to_dict())
 /// warning | Give the payload exactly as you received it
 The signature covers the text of the payload, so one more space or another order of the names makes the token invalid. Give `decode()` the `bytes` or the `str` that you received, before any JSON parsing.
 
-A `dict` or a Pydantic model is accepted too. It is written as JSON without spaces, and must give the same text as the one that was signed. The names of a `dict` must be in the order that was signed: `encode()` writes the claims of its model first (`iss`, `sub`, `aud`, `iat`, `nbf`, `exp`, `jti`), then the other ones.
+A `dict` or a Pydantic instance is accepted too. It is written as JSON without spaces, and must give the same text as the one that was signed. This is all that it is used for: the claims are validated as those of any token, with the `validation` parameter. The names of a `dict` must be in the order that was signed: `encode()` writes the claims of its model first (`iss`, `sub`, `aud`, `iat`, `nbf`, `exp`, `jti`), then the other ones.
 
 Then only use the claims returned by `decode()`.
 ///

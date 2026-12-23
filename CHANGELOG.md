@@ -19,7 +19,7 @@
 *Supported Versions*
 
 - **(breaking)** Python 3.11 or newer is required. Python 3.10 has not received security fixes since October 2026
-- **(breaking)** `cryptography` 48.0.1 or newer is required, the first version whose packages contain an OpenSSL without a known vulnerability, and `pydantic` 2.7 or newer
+- **(breaking)** `cryptography` 48.0.1 or newer is required, the first version whose packages contain an OpenSSL without a known vulnerability, and `pydantic` 2.11 or newer
 - Python 3.15 is supported
 - `typing-extensions` is no longer a dependency of SuperJWT
 
@@ -31,12 +31,18 @@
 - `nbf` can be earlier than `iat` in a token that is decoded. RFC 7519 allows it, and it is still refused by `encode()`
 - **(breaking)** `decode()` raises a `TypeError` for a model with which a date would not be checked: a model that inherits from `JWTBaseModel` and declares `'exp'`, `'nbf'` or `'iat'`, or a model that reads one of them under another name
 - **(breaking)** `to_json()` uses the alias of a field, as `encode()` does
+- **(breaking)** `Validation.DISABLE` is the only way to disable the validation. `None` did it too, whereas `ValidationConfig(model=None)` means the default model: it now raises a `TypeError`. The option `enabled` of `ValidationConfig` is removed
+- **(breaking)** The `model` of a `ValidationConfig` is always used, so the option `forward_pydantic_model` is removed. By default, `encode()` ignored this model without a word when the claims were an instance of another one
+- **(breaking)** `headers_validation` takes a model or a flag of `Validation`, no longer a `ValidationConfig`, whose options are about the dates of claims
+- **(breaking)** A detached payload given as an instance of a model is only used for its text. Its model, its time and its leeway replaced the default ones: give them in `validation`
+- **(breaking)** `JWTClaimsModel`, an internal model, is merged into `JWTClaims`
 
 *Algorithm & Key*
 
 - **(breaking)** :lock: A key that is too short is refused with an `InvalidKeyError`, where it only gave a warning or nothing: an HMAC secret shorter than the hash of the algorithm (32 bytes for `HS256`, 48 for `HS384`, 64 for `HS512`), or an RSA key under 2048 bits. A key that cannot be replaced yet can be imported with `allow_weak=True`
 - **(breaking)** A missing or empty key raises an `InvalidKeyError`, no longer a `ValueError`
 - **(breaking)** `OctKey.generate()` refuses a size under 32 bytes. In hexadecimal, a key of 16 random bytes looked twice as long
+- **(breaking)** `set_max_token_bytes()` refuses anything else than a positive number of bytes
 
 ### Fixes (🐛)
 
@@ -62,7 +68,9 @@
 - **(breaking)** A date given as a number is always in seconds. Above 20 billion, it was read as milliseconds: a token not valid before the year 5138 was valid since 1973
 - :lock: An `alias_generator` in a claims model no longer renames the registered claims. With `to_pascal`, the model looked for `'Exp'` and an expired token was accepted
 - `encode()` writes a field under its alias. It used the name in Python, so a claim was lost when a token was decoded, then encoded again
-- **(breaking)** `NaN` and `Infinity` raise an `InvalidPayloadError` or an `InvalidHeadersError` in `encode()`. In a claim, they were written as `null`
+- **(breaking)** `encode()` always raises an `InvalidPayloadError` or an `InvalidHeadersError` for something that JSON does not have. It could be a `TypeError`, and `NaN` and `Infinity` in a claim were written as `null`
+- A headers model can have a field of a type that JSON does not have, such as a `UUID`, as a claims model can
+- **(breaking)** `with_expiration()` without any duration raises a `ValueError`. It made claims that were already expired
 - A date that a custom model declares with another type, such as `exp: int`, raises a `ClaimsValidationError` when it is not a finite number. A huge number raised an `OverflowError`, and an infinite one never expired
 - **(breaking)** Overriding the `now` property of a claims model no longer changes the time of the checks: use `spoof_time()` or `ValidationConfig(now=...)`
 
@@ -74,7 +82,7 @@
 - :lock: A public key for which anyone can sign is refused: an RSA key with an exponent of 1, which old versions of `cryptography` load, and an `Ed25519` or `Ed448` key of small order, which all of them load
 - `import_key()` ignored the public key when it was given with a private key and `derive_public_key=False`
 - `export_public_key_pem()` works on a key that only has its private part, as documented
-- A PEM key of a type that `cryptography` does not support raises an `InvalidKeyError`, no longer an `UnsupportedAlgorithm`
+- Every fault of a key raises an `InvalidKeyError`. Some raised a `SuperJWTError`, and a PEM key of a type that `cryptography` does not support an `UnsupportedAlgorithm`
 - The text of an error never contains the key: giving the key in the place of the algorithm showed it, and a key that is not valid UTF-8 was kept in a `UnicodeEncodeError`
 
 ## v0.8.0 (2026-01-29)

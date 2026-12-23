@@ -440,8 +440,8 @@ Google, Microsoft, GitHub and others publish their public keys as a JWKS ([RFC 7
 
 ```python
 from typing import Literal
+from urllib.request import urlopen
 
-import httpx
 from superjwt import Alg, JWTClaims, JWTDatetimeInt, KeySet, decode_with_key_set
 
 CLIENT_ID = "your-client-id"
@@ -454,9 +454,8 @@ class GoogleClaims(JWTClaims):
     exp: JWTDatetimeInt
 
 
-response = httpx.get("https://www.googleapis.com/oauth2/v3/certs", timeout=5)
-response.raise_for_status()
-keys = KeySet.from_jwks(response.text, algorithms=[Alg.RS256])
+with urlopen("https://www.googleapis.com/oauth2/v3/certs", timeout=5) as response:
+    keys = KeySet.from_jwks(response.read(), algorithms=[Alg.RS256])
 
 claims = decode_with_key_set(compact, keys, validation=GoogleClaims)
 ```
