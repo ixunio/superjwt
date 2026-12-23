@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=77"]  # the first one that reads the license as below
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -11,7 +11,7 @@ dependencies = [
 ]
 requires-python = ">=3.11"
 authors = [{name = "ixunio", email = "ixunio.dev@gmail.com"}]
-description = "A super simple JWT library for Python"
+description = "JSON Web Tokens (JWT) for Python, with claims validated by Pydantic"
 readme = "README.md"
 license = "MIT"
 classifiers = [
@@ -45,7 +45,9 @@ keywords = [
 
 [project.urls]
 Homepage = "https://github.com/ixunio/superjwt"
+Documentation = "https://ixunio.github.io/superjwt/latest/"
 Repository = "https://github.com/ixunio/superjwt.git"
+Issues = "https://github.com/ixunio/superjwt/issues"
 Changelog = "https://github.com/ixunio/superjwt/blob/main/CHANGELOG.md"
 
 [dependency-groups]
@@ -80,7 +82,7 @@ version = {attr = "superjwt._version.__version__"}
 [tool.ruff]
 line-length = 90
 target-version = "py311"
-src = ["superjwt", "tests"]
+src = ["."]
 exclude = [
     ".venv",
     ".git",
@@ -110,9 +112,7 @@ select = [
     "TC",    # flake8-type-checking (type-checking imports)
 ]
 ignore = [
-    "E501",  # line length (handled by Black)
-    "N803",  # argument name should be lowercase
-    "N806",  # variable in function should be lowercase
+    "E501",  # line length: the formatter does it, except for long texts
     "UP042", # StrEnum: it would change the text of an Alg, str(Alg.HS256)
 ]
 # Allow unused variables when underscore-prefixed.
@@ -136,5 +136,6 @@ plugins = ["pydantic.mypy"]
 include = ["superjwt", "tests/test_typing.py"]
 
 [tool.pytest.ini_options]
-addopts = "-v -p no:warnings --cov=superjwt/ --cov-report=term-missing"
-python_files = "test_*.py"
+addopts = "--cov=superjwt/ --cov-report=term-missing"
+testpaths = ["tests"]
+filterwarnings = ["error"]
