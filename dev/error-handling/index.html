@@ -9,15 +9,15 @@
 <link href="../algorithms/" rel="prev"/>
 <link href="../best-practices/" rel="next"/>
 <link href="../assets/logo-icon-superjwt.png" rel="icon"/>
-<meta content="mkdocs-1.6.1, mkdocs-material-9.7.1" name="generator"/>
+<meta content="mkdocs-1.6.1, mkdocs-material-9.8.3" name="generator"/>
 <title>Error Handling - SuperJWT</title>
-<link href="../assets/stylesheets/main.484c7ddc.min.css" rel="stylesheet"/>
-<link href="../assets/stylesheets/palette.ab4e12ef.min.css" rel="stylesheet"/>
+<link href="../assets/stylesheets/main.57a0d79d.min.css" rel="stylesheet"/>
+<link href="../assets/stylesheets/palette.fb2fffe2.min.css" rel="stylesheet"/>
 <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
 <link href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CConsolas:400,400i,700,700i&amp;display=fallback" rel="stylesheet"/>
 <style>:root{--md-text-font:"Roboto";--md-code-font:"Consolas"}</style>
 <link href="../stylesheets/extra.css" rel="stylesheet"/>
-<script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+<script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
 </head>
 <body data-md-color-accent="indigo" data-md-color-primary="indigo" data-md-color-scheme="default" dir="ltr">
 <input autocomplete="off" class="md-toggle" data-md-toggle="drawer" id="__drawer" type="checkbox"/>
@@ -122,15 +122,6 @@
   
   
   Get Started
-
-        </a>
-</li>
-<li class="md-tabs__item">
-<a class="md-tabs__link" href="../integrations/fastapi/">
-          
-  
-  
-  Integrations
 
         </a>
 </li>
@@ -541,7 +532,7 @@
 <span class="md-ellipsis">
     
   
-    Integrations
+    Dev &amp; Changelog
   
 
     
@@ -550,68 +541,6 @@
 </label>
 <nav aria-expanded="false" aria-labelledby="__nav_2_label" class="md-nav" data-md-level="1">
 <label class="md-nav__title" for="__nav_2">
-<span class="md-nav__icon md-icon"></span>
-            
-  
-    Integrations
-  
-
-          </label>
-<ul class="md-nav__list" data-md-scrollfix="">
-<li class="md-nav__item">
-<a class="md-nav__link" href="../integrations/fastapi/">
-<span class="md-ellipsis">
-    
-  
-    FastAPI Basic Example
-  
-
-    
-  </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="../integrations/flask/">
-<span class="md-ellipsis">
-    
-  
-    Flask Basic Example
-  
-
-    
-  </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="../integrations/oauth2/">
-<span class="md-ellipsis">
-    
-  
-    OAuth2.0 Basic Example
-  
-
-    
-  </span>
-</a>
-</li>
-</ul>
-</nav>
-</li>
-<li class="md-nav__item md-nav__item--nested">
-<input class="md-nav__toggle md-toggle md-toggle--indeterminate" id="__nav_3" type="checkbox"/>
-<label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
-<span class="md-ellipsis">
-    
-  
-    Dev &amp; Changelog
-  
-
-    
-  </span>
-<span class="md-nav__icon md-icon"></span>
-</label>
-<nav aria-expanded="false" aria-labelledby="__nav_3_label" class="md-nav" data-md-level="1">
-<label class="md-nav__title" for="__nav_3">
 <span class="md-nav__icon md-icon"></span>
             
   
@@ -648,8 +577,8 @@
 </nav>
 </li>
 <li class="md-nav__item md-nav__item--nested">
-<input class="md-nav__toggle md-toggle md-toggle--indeterminate" id="__nav_4" type="checkbox"/>
-<label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+<input class="md-nav__toggle md-toggle md-toggle--indeterminate" id="__nav_3" type="checkbox"/>
+<label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
 <span class="md-ellipsis">
     
   
@@ -660,8 +589,8 @@
   </span>
 <span class="md-nav__icon md-icon"></span>
 </label>
-<nav aria-expanded="false" aria-labelledby="__nav_4_label" class="md-nav" data-md-level="1">
-<label class="md-nav__title" for="__nav_4">
+<nav aria-expanded="false" aria-labelledby="__nav_3_label" class="md-nav" data-md-level="1">
+<label class="md-nav__title" for="__nav_3">
 <span class="md-nav__icon md-icon"></span>
             
   
@@ -870,7 +799,7 @@
 <h1>Error Handling</h1>
 <p>SuperJWT provides specific exceptions or warnings in different scenarios.</p>
 <h2 id="exceptions">Exceptions<a class="headerlink" href="#exceptions" title="Permanent link">¶</a></h2>
-<div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="diagram-view" name="__tabbed_1" type="radio"><input id="tree-view" name="__tabbed_1" type="radio"><div class="tabbed-labels"><label for="diagram-view">Diagram View</label><label for="tree-view">Tree View</label></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="diagram-view" name="__tabbed_1" type="radio"/><input id="tree-view" name="__tabbed_1" type="radio"/><div class="tabbed-labels"><label for="diagram-view">Diagram View</label><label for="tree-view">Tree View</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
 <pre class="mermaid"><code>graph LR
@@ -912,7 +841,7 @@
 </span></code></pre></div>
 </div>
 </div>
-</input></input></div>
+</div>
 <h3 id="superjwterror"><code>SuperJWTError</code><a class="headerlink" href="#superjwterror" title="Permanent link">¶</a></h3>
 <p><small><em>inherits from <code>Exception</code></em></small></p>
 <p>The base exception of the SuperJWT library. It can be used to catch all SuperJWT errors.</p>
@@ -940,7 +869,7 @@
 <p>Raised when signature verification fails. This happens when decoding with the wrong key or when the token has been tampered with.</p>
 <details class="example">
 <summary>Code Example</summary>
-<div class="tabbed-set tabbed-alternate" data-tabs="2:2"><input checked="checked" id="token-has-been-tampered-with" name="__tabbed_2" type="radio"><input id="encoding--decoding-with-a-different-key" name="__tabbed_2" type="radio"><div class="tabbed-labels"><label for="token-has-been-tampered-with">Token has been tampered with</label><label for="encoding--decoding-with-a-different-key">Encoding &amp; decoding with a different key</label></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="2:2"><input checked="checked" id="token-has-been-tampered-with" name="__tabbed_2" type="radio"/><input id="encoding--decoding-with-a-different-key" name="__tabbed_2" type="radio"/><div class="tabbed-labels"><label for="token-has-been-tampered-with">Token has been tampered with</label><label for="encoding--decoding-with-a-different-key">Encoding &amp; decoding with a different key</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
 <div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">superjwt</span><span class="w"> </span><span class="kn">import</span> <span class="n">Alg</span><span class="p">,</span> <span class="n">JWTClaims</span><span class="p">,</span> <span class="n">decode</span><span class="p">,</span> <span class="n">encode</span>
@@ -981,7 +910,7 @@
 </span></code></pre></div>
 </div>
 </div>
-</input></input></div>
+</div>
 </details>
 <hr/>
 <h3 id="invalidheaderserror"><code>InvalidHeadersError</code><a class="headerlink" href="#invalidheaderserror" title="Permanent link">¶</a></h3>
@@ -1091,7 +1020,7 @@
 <p>Raised when claims data fails Pydantic validation.</p>
 <details class="example">
 <summary>Code Example</summary>
-<div class="tabbed-set tabbed-alternate" data-tabs="3:2"><input checked="checked" id="example-1" name="__tabbed_3" type="radio"><input id="example-2" name="__tabbed_3" type="radio"><div class="tabbed-labels"><label for="example-1">Example #1</label><label for="example-2">Example #2</label></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="3:2"><input checked="checked" id="example-1" name="__tabbed_3" type="radio"/><input id="example-2" name="__tabbed_3" type="radio"/><div class="tabbed-labels"><label for="example-1">Example #1</label><label for="example-2">Example #2</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
 <div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a href="#__codelineno-8-1" id="__codelineno-8-1" name="__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">superjwt</span><span class="w"> </span><span class="kn">import</span> <span class="n">Alg</span><span class="p">,</span> <span class="n">JWTClaims</span><span class="p">,</span> <span class="n">Validation</span><span class="p">,</span> <span class="n">decode</span><span class="p">,</span> <span class="n">encode</span>
@@ -1167,7 +1096,7 @@
 </span></code></pre></div>
 </div>
 </div>
-</input></input></div>
+</div>
 </details>
 <hr/>
 <h3 id="tokenexpirederror"><code>TokenExpiredError</code><a class="headerlink" href="#tokenexpirederror" title="Permanent link">¶</a></h3>
@@ -1344,8 +1273,8 @@
 <div class="md-dialog" data-md-component="dialog">
 <div class="md-dialog__inner md-typeset"></div>
 </div>
-<script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.expand", "search.highlight", "search.suggest", "content.code.annotate", "content.code.copy", "content.code.fold", "content.tooltips"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
-<script src="../assets/javascripts/bundle.79ae519e.min.js"></script>
+<script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.expand", "search.highlight", "search.suggest", "content.code.annotate", "content.code.copy", "content.code.fold", "content.tooltips"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+<script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
 <script type="module">import mermaid from "https://unpkg.com/mermaid@10.4.0/dist/mermaid.esm.min.mjs";
 window.mermaidConfig = {default: {
     startOnLoad: false
