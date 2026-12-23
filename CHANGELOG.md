@@ -21,25 +21,25 @@ These changes can ask for a change in your code:
 
 ### New (✨)
 
-- Several keys, for key rotation or for the keys that an identity provider publishes (JWKS): `KeySet` and `decode_with_key_set()`
-- Keys in JSON (JWK): `import_jwk()`, `export_jwk()` and `jwk_thumbprint()`
+- Several keys, for key rotation or for the keys that an identity provider publishes (JWKS): `KeySet` and `decode_with_key_set()`, which raises an `UnknownKeyError` for a key that is not in the set ([#98])
+- Keys in JSON (JWK): `import_jwk()`, `export_jwk()` and `jwk_thumbprint()` ([#98])
 - A key can have a name, `key.kid`, which `encode()` writes in the headers, and be limited to one algorithm with `key.alg`, or to signing or verifying with `key.key_ops`
 - `decode()` is typed: a type checker knows that the claims are an instance of your model
 - `ClaimsValidationError` and `HeadersValidationError` have the details of each fault in `validation_errors`
 - `Key` and `Operation` can be imported from `superjwt`
-- Python 3.15 is supported
+- Python 3.15 is supported ([#44])
 
 ### Security (🔒)
 
 *Tokens*
 
-- A token could change how it was checked, with claims named `internal__now`, `internal__leeway` and `internal__allow_future_iat`
+- A token could choose the time at which it was checked, with a claim named `internal__now`: an expired token was accepted. In a claims model inside another one, `internal__leeway` and `internal__allow_future_iat` worked too
 - `ValidationConfig(leeway=0)`, without a model, accepted expired tokens
 - The claims of a detached payload were read from what was received, not from what was signed: whoever sent the payload could add some
 - An `alias_generator`, an alias or a computed field in a claims model could hide `'exp'`, and an expired token was accepted
 - A claim of the token could take the place of a field that the model reads under another name, in `to_dict()` and in a token encoded again
 - The model given in `headers_validation` was ignored for a token with the default headers
-- With an infinite leeway or `NaN`, or with an infinite date, no token ever expired
+- With an infinite leeway or `NaN`, no token ever expired. Neither did a token with an infinite `'exp'`, when the model declares it as a number
 - A date above 20 billion was read as milliseconds, so a token for the year 5138 was valid since 1973
 - The same token could be written in several ways, which defeats a list of revoked tokens: `=` is refused at the end of its parts
 - The signature is verified before anything is read from the payload
@@ -66,6 +66,7 @@ These changes can ask for a change in your code:
 - `import_key()` takes `derive_public_key` by its name only
 - `set_max_token_bytes()` refuses anything else than a positive number of bytes
 - `typing-extensions` is no longer a dependency
+- The new checks take some time: about 13 microseconds more for `encode()` and 5 for `decode()`, with a small token
 
 ### Fixes (🐛)
 
@@ -82,7 +83,7 @@ These changes can ask for a change in your code:
 - A headers model can have a field of a type that JSON does not have, such as a `UUID`
 - The time and the leeway given in `ValidationConfig` are also used for a claims model inside another one
 - A detached payload with text that is not ASCII could not be verified
-- A PEM key with spaces around it loads with every supported version of `cryptography`
+- A PEM key can have spaces around it, and its lines can be indented
 - `export_public_key_pem()` works on a key that only has its private part
 
 ## v0.8.0 (2026-01-29)
@@ -274,6 +275,7 @@ These changes can ask for a change in your code:
 
 [#100]: https://github.com/ixunio/superjwt/issues/100
 [#99]: https://github.com/ixunio/superjwt/issues/99
+[#98]: https://github.com/ixunio/superjwt/issues/98
 [#96]: https://github.com/ixunio/superjwt/issues/96
 [#94]: https://github.com/ixunio/superjwt/issues/94
 [#91]: https://github.com/ixunio/superjwt/issues/91
@@ -295,6 +297,7 @@ These changes can ask for a change in your code:
 [#51]: https://github.com/ixunio/superjwt/issues/51
 [#49]: https://github.com/ixunio/superjwt/issues/49
 [#47]: https://github.com/ixunio/superjwt/issues/47
+[#44]: https://github.com/ixunio/superjwt/issues/44
 [#42]: https://github.com/ixunio/superjwt/issues/42
 [#41]: https://github.com/ixunio/superjwt/issues/41
 [#40]: https://github.com/ixunio/superjwt/issues/40
