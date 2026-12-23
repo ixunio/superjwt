@@ -312,7 +312,7 @@ except InvalidPayloadError as e:
 
 Raised when claims data fails Pydantic validation.
 
-The text of the error names the claims but does not show their values, since errors often end up in logs and claims can be personal data. If you need the values, they are in the `validation_errors` attribute, in the format of [Pydantic errors](https://docs.pydantic.dev/latest/errors/errors/).
+The text of the error does not show the values of the claims, since errors often end up in logs and claims can be personal data. It has their names, with the keys of a `dict` inside a claim: do not use personal data as a key. If you need the values, they are in the `validation_errors` attribute, in the format of [Pydantic errors](https://docs.pydantic.dev/latest/errors/errors/).
 
 /// details | Code Example
     type: example

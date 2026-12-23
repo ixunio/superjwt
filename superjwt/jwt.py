@@ -81,9 +81,7 @@ def encode(
 
     model, time_settings = choose_claims_validation(validation, claims)
     try:
-        if model is not None:
-            claims = validate(claims, model, Operation.ENCODE, time_settings)
-        claims_json = write_json(claims)
+        claims_json = write_json(claims, model, time_settings)
     except ValidationError as e:
         raise ClaimsValidationError(validation_errors=e.errors()) from None
     except ValueError as e:

@@ -1,9 +1,10 @@
 """The keys that sign and verify tokens: OctKey, RSAKey, ECKey and OKPKey."""
 
+import inspect
 import secrets
 import warnings
 from abc import ABC, abstractmethod
-from typing import Any, ClassVar, Generic, Literal, Self, TypeVar, cast
+from typing import Any, ClassVar, Generic, Literal, NamedTuple, Self, TypeVar, cast
 
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
@@ -34,13 +35,22 @@ class Key(ABC):
     # set by the caller, for a key that cannot be replaced yet
     allow_weak: bool = False
 
+    _private_key: bytes = b""
+    _public_key: bytes = b""
     _kid: str | None = None
     _alg: str | None = None
     _key_ops: frozenset[str] | None = None
 
-    def __init__(self) -> None:
-        self.private_key = b""
-        self.public_key = b""
+    @property
+    def private_key(self) -> bytes:
+        """The secret of an HMAC algorithm, or the private key as it was given. Empty if the
+        key does not have it."""
+        return self._private_key
+
+    @property
+    def public_key(self) -> bytes:
+        """The public key, as it was given. Empty if the key does not have it."""
+        return self._public_key
 
     @property
     def kid(self) -> str | None:
@@ -139,12 +149,16 @@ class Key(ABC):
     ) -> None:
         """Load the given parts of the key."""
 
-    def _refuse_weak_key(self, message: str, stacklevel: int) -> None:
+    def _refuse_weak_key(self, message: str) -> None:
         if not self.allow_weak:
             raise InvalidKeyError(
                 f"{message}. If it cannot be replaced yet, import it with allow_weak=True"
             )
-        warnings.warn(message, KeyLengthSecurityWarning, stacklevel=stacklevel)
+        # about the line that imports the key, whichever function it calls
+        frame, level = inspect.currentframe(), 1
+        while frame is not None and frame.f_globals.get("__package__") == __package__:
+            frame, level = frame.f_back, level + 1
+        warnings.warn(message, KeyLengthSecurityWarning, stacklevel=level)
 
     @classmethod
     def import_key(
@@ -255,9 +269,8 @@ class OctKey(Key):
             self._refuse_weak_key(
                 f"HMAC key size is {len(secret_key) * 8} bits. "
                 f"Key size must be >= {self._MIN_BYTES * 8} bits for security",
-                stacklevel=4,
             )
-        self.private_key = secret_key
+        self._private_key = secret_key
 
     def _get_fitting_algorithms(self) -> tuple[str, ...]:
         if self.allow_weak:
@@ -316,8 +329,6 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
     _public_key_types: ClassVar[tuple[type, ...]]
 
     def __init__(self) -> None:
-        super().__init__()
-
         self._private_key_obj: PrivateKeyType | None = None
         self._public_key_obj: PublicKeyType | None = None
 
@@ -351,14 +362,14 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
         # Private key loading
         if private_key is not None:
             self._private_key_obj = self._load_pem_private_key(private_key)
-            self.private_key = private_key
+            self._private_key = private_key
             self._check_key_security(self._private_key_obj)
 
             # load public key from private key derivation if not provided
             if public_key is None and derive_public_key:
                 derived_obj, derived_pem = self._derive_public_key_from_private()
                 self._public_key_obj = derived_obj
-                self.public_key = derived_pem
+                self._public_key = derived_pem
 
             if public_key is not None:
                 # check public key matches derived from private key
@@ -370,13 +381,13 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
                         "from the private key"
                     )
                 self._public_key_obj = loaded_public_key_obj
-                self.public_key = public_key
+                self._public_key = public_key
 
         # Public key loading
         if private_key is None and public_key is not None:
             # Load public key
             self._public_key_obj = self._load_pem_public_key(public_key)
-            self.public_key = public_key
+            self._public_key = public_key
             self._check_key_security(self._public_key_obj)
 
     def _load_pem_private_key(self, private_key: bytes) -> PrivateKeyType:
@@ -445,7 +456,7 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
         """Make a key that only has the public part of this one, for verifying tokens."""
         key = type(self)()
         key._public_key_obj = self._get_or_derive_public_key_obj()
-        key.public_key = self.public_key or self.export_public_key_pem()
+        key._public_key = self.public_key or self.export_public_key_pem()
         key.allow_weak = self.allow_weak
         key.kid = self.kid
         key.alg = self.alg
@@ -505,8 +516,23 @@ class RSAKey(AsymmetricKey[rsa.RSAPrivateKey, rsa.RSAPublicKey]):
             self._refuse_weak_key(
                 f"RSA key size is {key.key_size} bits. "
                 f"Key size must be >= {self._MIN_BITS} bits for security",
-                stacklevel=5,
             )
+
+
+class Curve(NamedTuple):
+    """A curve of ECDSA, and its names."""
+
+    algorithm: str
+    jwk_name: str
+    curve: ec.EllipticCurve
+
+
+EC_CURVES = (
+    Curve("ES256", "P-256", ec.SECP256R1()),
+    Curve("ES256K", "secp256k1", ec.SECP256K1()),
+    Curve("ES384", "P-384", ec.SECP384R1()),
+    Curve("ES512", "P-521", ec.SECP521R1()),
+)
 
 
 class ECKey(AsymmetricKey[ec.EllipticCurvePrivateKey, ec.EllipticCurvePublicKey]):
@@ -520,16 +546,13 @@ class ECKey(AsymmetricKey[ec.EllipticCurvePrivateKey, ec.EllipticCurvePublicKey]
     algorithms = ("ES256", "ES256K", "ES384", "ES512")
     _private_key_types = (ec.EllipticCurvePrivateKey,)
     _public_key_types = (ec.EllipticCurvePublicKey,)
-    _ALGORITHM_BY_CURVE: ClassVar[dict[str, str]] = {
-        "secp256r1": "ES256",
-        "secp256k1": "ES256K",
-        "secp384r1": "ES384",
-        "secp521r1": "ES512",
-    }
 
     def _get_fitting_algorithms(self) -> tuple[str, ...]:
-        algorithm = self._ALGORITHM_BY_CURVE.get(self.curve_name)
-        return () if algorithm is None else (algorithm,)
+        return tuple(
+            algorithm
+            for algorithm, _, curve in EC_CURVES
+            if curve.name == self.curve_name
+        )
 
     @classmethod
     def generate(
@@ -562,29 +585,17 @@ class ECKey(AsymmetricKey[ec.EllipticCurvePrivateKey, ec.EllipticCurvePublicKey]
                    or an algorithm name: "ES256", "ES256K", "ES384", "ES512".
         """
 
-        # Map string names to curve instances
         if isinstance(curve, str):
-            curve_map: dict[str, ec.EllipticCurve] = {
-                # by curve names
-                "P-256": ec.SECP256R1(),
-                "secp256r1": ec.SECP256R1(),
-                "P-384": ec.SECP384R1(),
-                "secp384r1": ec.SECP384R1(),
-                "P-521": ec.SECP521R1(),
-                "secp521r1": ec.SECP521R1(),
-                "secp256k1": ec.SECP256K1(),
-                # by algorithm names
-                "ES256": ec.SECP256R1(),
-                "ES256K": ec.SECP256K1(),
-                "ES384": ec.SECP384R1(),
-                "ES512": ec.SECP521R1(),
+            curves = {
+                name: known.curve
+                for known in EC_CURVES
+                for name in (known.algorithm, known.jwk_name, known.curve.name)
             }
-            if curve not in curve_map:
+            if curve not in curves:
                 raise InvalidKeyError(
-                    f"Unsupported curve: {curve}. "
-                    f"Supported curves: {', '.join(curve_map.keys())}"
+                    f"Unsupported curve: {curve}. Supported curves: {', '.join(curves)}"
                 )
-            curve = curve_map[curve]
+            curve = curves[curve]
         elif not isinstance(curve, ec.EllipticCurve):
             raise InvalidKeyError(
                 "curve must be an instance of EllipticCurve or a valid curve name"

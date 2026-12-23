@@ -673,9 +673,10 @@ graph LR
 You can create custom Pydantic models by extending `JWTClaims` to define your own fields and validation rules. For custom headers, inherit from `JOSEHeader`. See [Pydantic Models](#pydantic-models).
 
 /// warning | A model cannot turn a check off by mistake
-Some models would accept an expired token without a sign. A `TypeError` says what to change when a model:
+Some models would accept an expired token without a sign, or sign something else than what you gave. A `TypeError` says what to change when a model:
 
 - renames `'exp'`, `'nbf'` or `'iat'` with an alias, or the `'alg'` or `'crit'` header;
+- gives two fields the same name in a token;
 - declares one of these dates as a `datetime`: use `JWTDatetimeInt` or `JWTDatetimeFloat`, see [Datetime Fields](#datetime-fields);
 - declares one of these dates without inheriting from `JWTClaims`, the only model that checks them: `JWTBaseModel` is for a content without dates;
 - has its own `__init__()`: use a validator or a class method instead.
@@ -1145,8 +1146,14 @@ decode(old_compact, secret_key, Alg.HS256, validation=SessionClaims)  # --> ✅ 
 
 1. `Operation.ENCODE` in `encode()`, `Operation.DECODE` in `decode()`, and `None` when you create an instance yourself.
 
-/// note | Names of the claims
-If your fields have an alias, a validator with `mode="before"` receives the names of the token when it is given a token or a `dict`, and the names of the fields when `encode()` validates an instance of the model.
+/// note | An instance is checked, then signed as it is
+When you give `encode()` a `dict`, it signs what your model makes of it. When you give it an instance of your model, the validators have already run once: they run again to check it, but `encode()` signs the instance itself, which is the text of `.to_json()`. What a validator changes at that moment is not signed.
+
+If your fields have an alias, a validator with `mode="before"` receives the names of the fields when it checks an instance, and the names of the token otherwise.
+///
+
+/// note | Strict mode
+JSON has no type for a `UUID`, an `Enum` or a `set`, so a model with `strict=True` refuses them in a token. Allow these fields to be read from what JSON has, with `user_id: UUID = Field(strict=False)`.
 ///
 
 ### Disable Validation
@@ -1215,9 +1222,9 @@ decoded = decode(compact, secret_key, Alg.HS256, validation=validation_config)
 
 In your Pydantic models, fields defined with the type `JWTDatetimeInt` or `JWTDatetimeFloat` represent date/time objects and are serialized as UNIX timestamps. They are stored internally as Python `datetime` and have the following properties:
 
-- Accepts Python `datetime` objects (with or without timezone).
+- Accepts Python `datetime` objects. One without a timezone is in the local time of the machine, as everywhere in Python: use `datetime.now(UTC)`, and never `datetime.utcnow()`, which would move the expiration of a token by several hours.
 - Accepts `int` or `float` UNIX timestamps, always in seconds.
-- In a token, only accepts a timestamp, as required by [RFC 7519](https://datatracker.ietf.org/doc/html/rfc7519#section-2). A text such as `"2026-01-01T00:00:00Z"` is refused.
+- In a token, only accepts a timestamp, and not `null`, as required by [RFC 7519](https://datatracker.ietf.org/doc/html/rfc7519#section-2). A text such as `"2026-01-01T00:00:00Z"` is refused.
 - Values are converted to `datetime` objects when appropriate.
 - Timestamps are either serialized to an `int` (with `JWTDatetimeInt`) or a `float` (with `JWTDatetimeFloat`).
 

@@ -30,7 +30,6 @@ from superjwt.exceptions import (
 from superjwt.jws import (
     check_algorithm_match,
     check_compact_size,
-    check_headers,
     decode_headers,
     decode_payload,
     decode_signature,
@@ -38,6 +37,7 @@ from superjwt.jws import (
     jws_decode,
     jws_encode,
     split_compact,
+    validate_headers,
 )
 from superjwt.utils import urlsafe_b64encode
 
@@ -437,22 +437,22 @@ class TestDecodeParts:
 
 
 class TestValidation:
-    def test_check_headers_valid(self):
+    def test_validate_headers_valid(self):
         """Test validating valid headers."""
         headers = {"alg": "HS256", "typ": "JWT"}
-        check_headers(headers, JOSEHeader, Alg.HS256.get_instance())
+        validate_headers(headers, JOSEHeader)
         # Should not raise
 
-    def test_check_headers_invalid(self):
+    def test_validate_headers_invalid(self):
         """Test validating invalid headers."""
         headers = {"alg": "HS256", "typ": 123}  # typ should be string
         with pytest.raises(HeadersValidationError):
-            check_headers(headers, JOSEHeader, Alg.HS256.get_instance())
+            validate_headers(headers, JOSEHeader)
 
     def test_validate_headers_disabled(self):
         """Test that validation can be disabled."""
         headers = {"alg": "HS256", "typ": 123}
-        check_headers(headers, None, Alg.HS256.get_instance())
+        validate_headers(headers, None)
         # Should not raise error with validation disabled
 
     def test_check_algorithm_match_valid(self):

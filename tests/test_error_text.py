@@ -5,7 +5,7 @@ import pickle
 import traceback
 
 import pytest
-from pydantic import ValidationError
+from pydantic import ByteSize, ValidationError
 
 from superjwt import (
     Alg,
@@ -21,12 +21,13 @@ from superjwt.exceptions import (
     ClaimsValidationError,
     HeadersValidationError,
     InvalidKeyError,
+    InvalidPayloadError,
     SuperJWTError,
     TokenExpiredError,
     UnknownKeyError,
 )
 
-from .tokens import SECRET_KEY
+from .tokens import SECRET_KEY, forge
 
 
 EMAIL = "zoe@example.com"
@@ -55,6 +56,26 @@ def test_claims_are_not_in_the_text_of_the_error():
     # neither in the traceback, where the error of pydantic would show the claims again
     assert exc.value.__cause__ is None
     assert EMAIL not in "".join(traceback.format_exception(exc.value))
+
+
+def test_messages_of_pydantic_with_the_value():
+    class Quota(JWTClaims):
+        size: ByteSize
+
+    compact = encode(
+        {"size": f"3 {EMAIL}"}, SECRET_KEY, Alg.HS256, validation=Validation.DISABLE
+    )
+    with pytest.raises(ClaimsValidationError, match="unknown unit") as exc:
+        decode(compact, SECRET_KEY, Alg.HS256, validation=Quota)
+    assert "zoe" not in str(exc.value)
+
+
+def test_payload_is_not_kept_in_the_error():
+    """repr() of a UnicodeDecodeError shows all that could not be decoded."""
+    with pytest.raises(InvalidPayloadError, match="not valid JSON") as exc:
+        decode(forge(b"\xff" + EMAIL.encode()), SECRET_KEY, Alg.HS256)
+    assert str(exc.value.__cause__) == "JSON is not in UTF-8"
+    assert exc.value.__cause__.__suppress_context__  # type: ignore[union-attr]
 
 
 def test_values_are_in_an_attribute():

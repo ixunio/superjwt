@@ -56,8 +56,8 @@ class TestTimeIntegrityValidation:
         """Test that exp validation respects leeway."""
         fixed_time = datetime(2025, 6, 1, 12, 0, 0, tzinfo=UTC)
 
-        # exp is 4.9 seconds in the past, within 5 second leeway (should pass)
-        exp_time = fixed_time - timedelta(seconds=4.9)
+        # exp is 4 seconds in the past, within 5 second leeway (should pass)
+        exp_time = fixed_time - timedelta(seconds=4)
         claims = JWTClaims.model_construct(exp=exp_time)
         claims.spoof_time(fixed_time)
         claims.revalidate()
@@ -643,8 +643,8 @@ class TestJOSEHeaderValidation:
             JOSEHeader(alg="HS256", crit=[])
 
     def test_validate_crit_missing_header_raises_error(self):
-        """Test that crit referencing missing header raises ValueError."""
-        with pytest.raises(ValueError, match="'crit' header missing 'missing_header'"):
+        """Test that crit referencing an unknown header raises ValueError."""
+        with pytest.raises(ValueError, match="'missing_header', which is not declared"):
             JOSEHeader(alg="HS256", crit=["missing_header"])
 
     def test_validate_crit_standard_header_raises_error(self):

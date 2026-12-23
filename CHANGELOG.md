@@ -12,7 +12,9 @@ These changes can ask for a change in your code:
 - `ValidationConfig` has no `enabled` and no `forward_pydantic_model` option any more: use `Validation.DISABLE` or `model`
 - `headers_validation` takes a model that inherits from `JOSEHeader`, or a `Validation`, no longer a `ValidationConfig`
 - The time, the leeway and `allow_future_iat` are not fields named `internal__...` any more: use `ValidationConfig`, or `spoof_time()`, `set_leeway()` and `allow_future_iat()` on your claims. Overriding the `now` property has no effect on the checks
-- A model that would not check `'exp'`, `'nbf'` or `'iat'` raises a `TypeError`: see [Custom Models](https://ixunio.github.io/superjwt/latest/user-guide/#custom-models)
+- A model that would not check `'exp'`, `'nbf'` or `'iat'`, or that has two fields with the same name in a token, raises a `TypeError`: see [Custom Models](https://ixunio.github.io/superjwt/latest/user-guide/#custom-models)
+- An instance of a model is signed as it is, which is the text of `to_json()`. Its validators still check it, but what they change at that moment is not signed
+- The `private_key` and `public_key` of a key can only be read. Changing them had no effect on an asymmetric key
 - A detached payload is best given as the text that was received. A `dict` must have the names in the order that was signed
 - Import from `superjwt` and `superjwt.exceptions` only. The module `superjwt.shared` is gone, and the other ones are internal
 - The text of most errors has changed
@@ -44,7 +46,7 @@ These changes can ask for a change in your code:
 
 *Keys*
 
-- `OctKey` refuses an asymmetric key in every usual format, which would let anyone sign with the public key: PEM in all its layouts, DER, JWK, OpenSSH, also in Base64 or UTF-16
+- `OctKey` refuses an asymmetric key, which would let anyone sign with the public key, in many more formats: PEM in all its layouts, DER, JWK and OpenSSH, as they are, in Base64 or in UTF-16
 - A public key for which anyone can sign is refused: an RSA key with an exponent of 1, or an `Ed25519` or `Ed448` key of small order
 - `import_key()` ignored a public key that did not match the private key, with `derive_public_key=False`
 
@@ -68,10 +70,12 @@ These changes can ask for a change in your code:
 ### Fixes (🐛)
 
 - Every malformed token raises an `InvalidTokenError`. Some raised a `UnicodeEncodeError`, a `RecursionError`, an `AttributeError` or a `TypeError`
-- Dates in a token must be numbers, and its JSON must be in UTF-8, without `NaN`, `Infinity` or lone surrogates
+- Dates in a token must be numbers, not a text or `null`, and its JSON must be in UTF-8, without `NaN`, `Infinity` or lone surrogates
 - A header name that is repeated is refused, and so is `'crit'` when it is null, repeats a name or lists a standard header
 - A header listed in `'crit'` is accepted when your headers model declares it
 - `encode()` writes a field under its alias. The claim was lost when a token was decoded, then encoded again
+- A claim given by the name of its field, when the model reads its alias, is refused instead of being signed under the wrong name
+- `encode()` applied the serializers and the validators of an instance twice
 - `encode()` raises an `InvalidPayloadError` or an `InvalidHeadersError` for something that JSON does not have. `NaN` was written as `null`
 - A model with a computed field wrote it twice in the token
 - A headers model can have a field of a type that JSON does not have, such as a `UUID`

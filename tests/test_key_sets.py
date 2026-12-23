@@ -148,10 +148,10 @@ class TestOwnKeys:
         (listed,) = key_set
         for given in (key, found, listed):
             given.kid, given.alg = "b", other
-            given.private_key = given.public_key = b"another"
+            given.allow_weak = True
         found, found_algorithm = key_set.find("a")
         assert (found.kid, found.alg, found_algorithm) == ("a", algorithm, algorithm)
-        assert b"another" not in (found.private_key, found.public_key)
+        assert not found.allow_weak
 
     def test_secrets_are_not_published(self):
         key_set = KeySet([named(OctKey.generate(32), "a", "HS256")])

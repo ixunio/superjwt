@@ -1,11 +1,13 @@
 """The models of what a token contains: JOSEHeader for its headers, JWTClaims for its claims."""
 
 import math
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from enum import Enum
-from typing import Annotated, Any, ClassVar, Self, get_args, get_origin
-from weakref import WeakSet
+from types import UnionType
+from typing import Annotated, Any, ClassVar, Self, Union, get_args, get_origin
+from weakref import WeakKeyDictionary
 
 from pydantic import (
     AliasChoices,
@@ -65,29 +67,51 @@ DEFAULT_TIME_SETTINGS = TimeSettings()
 TIME_SETTINGS_KEY = "time_settings"  # in the context of a validation
 
 
-def get_names_read(model: type[BaseModel]) -> dict[str, list[str]]:
-    """Get for each field the names in a token that can give its value, by order of
-    priority."""
+Path = tuple[str | int, ...]
+
+
+def get_paths_read(model: type[BaseModel]) -> dict[str, list[Path]]:
+    """Get for each field the places in a token that can give its value, by order of
+    priority: ("exp",) for the claim 'exp', ("meta", "exp") for what is inside 'meta'."""
     config = model.model_config
     by_alias = config.get("validate_by_alias") is not False
     by_name = config.get("populate_by_name") or config.get("validate_by_name")
-    names_read = {}
+    paths_read: dict[str, list[Path]] = {}
     for name, field in model.model_fields.items():
         alias = field.validation_alias
         if alias is None or not by_alias:
-            names_read[name] = [name]
+            paths_read[name] = [(name,)]
             continue
         choices = alias.choices if isinstance(alias, AliasChoices) else [alias]
-        names = [choice for choice in choices if isinstance(choice, str)]
-        names_read[name] = [*names, name] if by_name else names
-    return names_read
+        paths_read[name] = [
+            (choice,) if isinstance(choice, str) else tuple(choice.path)
+            for choice in choices
+        ]
+        if by_name:
+            paths_read[name].append((name,))
+    return paths_read
 
 
 def get_names_written(model: type[BaseModel]) -> dict[str, str]:
-    """Get for each field the name that it has in a token."""
-    return {
+    """Get for each field, also a computed one, the name that it has in a token."""
+    names = {
         name: field.serialization_alias or name
         for name, field in model.model_fields.items()
+        if not field.exclude
+    }
+    for name, computed_field in model.model_computed_fields.items():
+        names[name] = computed_field.alias or name
+    return names
+
+
+def get_fields_by_name(model: type[BaseModel]) -> dict[str, str]:
+    """Get for each name of a model the field that it belongs to: the name of a field, also a
+    computed one, and the name that it has in a token."""
+    names_written = get_names_written(model)
+    return {
+        name: field
+        for field in (*model.model_computed_fields, *model.model_fields)
+        for name in (field, names_written.get(field, field))
     }
 
 
@@ -139,34 +163,50 @@ class JWTBaseModel(BaseModel):
 
         This is not done when the class is created: pydantic can complete it later.
         """
-        if type(self) not in _checked_models:
-            refuse_unchecked_model(type(self))
-            _checked_models.add(type(self))
+        model = type(self)
+        if model not in _checked_models:
+            refuse_unchecked_model(model)
+            _checked_models[model] = get_fields_by_name(model)
         return self
 
     @model_validator(mode="after")
-    def _forget_repeated_names(self) -> Self:
-        """Forget what a token has under a name that this model gives to something else: to
-        a computed field, or to a field that it reads under another name. Otherwise to_dict()
-        and to_json() would give this value, which nothing has validated, or both."""
-        if not self.model_extra:
-            return self
-        model = type(self)
-        names = {*model.model_fields, *get_names_written(model).values()}
-        for name, computed_field in model.model_computed_fields.items():
-            names.update((name, computed_field.alias or name))
-        for name in names.intersection(self.model_extra):
+    def _check_repeated_names(self, info: ValidationInfo) -> Self:
+        """Look for a value under a name of this model that the model does not read: the one
+        of a computed field, or of a field that has another name in a token. Nothing has
+        validated it, but to_dict() and to_json() would give it instead of the right one, or
+        beside it."""
+        is_from_token = (info.context or {}).get("operation") == Operation.DECODE
+        for name in self._get_repeated_names():
+            model = type(self)
+            field = _checked_models[model][name]
+            # a token can have any name, but the caller would lose a claim without a word
+            if field in model.model_fields and not is_from_token:
+                raise ValueError(_explain_repeated_name(model, field, name))
+            assert self.model_extra is not None
             del self.model_extra[name]
         return self
 
+    def _get_repeated_names(self) -> set[str]:
+        """Get the names of this model that are also among the ones that it does not declare."""
+        if not self.model_extra:
+            return set()
+        model = type(self)
+        names = _checked_models.get(model) or get_fields_by_name(model)
+        return self.model_extra.keys() & names.keys()
+
     def revalidate(self, context: dict[str, Any] | None = None) -> None:
         """Validate the values again, for an instance that was changed or not validated."""
-        self.model_validate(
-            {**(self.model_extra or {}), **self.__dict__},
-            context={TIME_SETTINGS_KEY: self._get_time_settings(), **(context or {})},
-            by_alias=False,
-            by_name=True,
+        self._get_validated_copy(
+            {TIME_SETTINGS_KEY: self._get_time_settings(), **(context or {})}
         )
+
+    def _get_validated_copy(self, context: dict[str, Any]) -> Self:
+        # by the names of the fields: a model can read and write a claim under two names. And
+        # without what it computes
+        values = self.model_dump(
+            exclude_none=True, by_alias=False, round_trip=True, warnings=False
+        )
+        return self.model_validate(values, context=context, by_alias=False, by_name=True)
 
     # without the warnings of pydantic, which show the values
 
@@ -186,6 +226,8 @@ class JWTBaseModel(BaseModel):
             and _has_infinite_number(self._to_token_dict())
         ):
             raise ValueError("NaN and Infinity are not valid in JSON")
+        if self._get_repeated_names() & {*get_names_written(type(self)).values()}:
+            raise ValueError("A name is repeated in a JSON object")
         return text
 
     def _to_token_dict(self) -> dict[str, Any]:
@@ -275,9 +317,8 @@ class JOSEHeader(JWTBaseModel):
     @field_validator("alg")
     @classmethod
     def validate_alg(cls, value: str) -> str:
-        """Validate that the algorithm is a valid algorithm name and normalize to string."""
-
-        # Check if it's a valid algorithm. A model of the caller can accept another type
+        """Refuse what is not the name of an algorithm."""
+        # a model of the caller can accept another type
         if not isinstance(value, str) or value not in Alg.__members__:
             raise ValueError(f"{describe_value(value)} is not a valid algorithm")
 
@@ -288,7 +329,7 @@ class JOSEHeader(JWTBaseModel):
         """Refuse a critical header that nobody processes (RFC 7515, section 4.1.11).
 
         SuperJWT has no extension of its own: a critical header is only understood when the
-        model declares it.
+        model declares it. That the token has this header is checked in jws.py.
         """
         if self.crit is None:
             return self
@@ -303,33 +344,26 @@ class JOSEHeader(JWTBaseModel):
         if len(set(self.crit)) != len(self.crit):
             raise ValueError("'crit' header must not repeat a name")
 
-        extensions = self._get_extensions()
+        declared = {
+            path[0]
+            for paths in get_paths_read(type(self)).values()
+            for path in paths
+            if len(path) == 1
+        }
         for el in self.crit:
             if el in REGISTERED_HEADERS:
                 raise ValueError(
                     f"'crit' header must not list the standard header {describe_value(el)}"
                 )
-            if el in extensions:
-                if el == "b64":
-                    raise ValueError("'crit' header lists 'b64', which is not supported")
-                if extensions[el] is not None:
-                    continue
-            elif el in (self.model_extra or {}):
+            if el == "b64":
+                raise ValueError("'crit' header lists 'b64', which is not supported")
+            if el not in declared:
                 raise ValueError(
                     f"'crit' header lists {describe_value(el)}, which is not declared in "
                     f"{type(self).__name__}"
                 )
-            raise ValueError(f"'crit' header missing {describe_value(el)}")
 
         return self
-
-    def _get_extensions(self) -> dict[str, Any]:
-        """Get the values of the headers that the model declares, by their name in a token."""
-        return {
-            read: getattr(self, name) if name in self.model_fields_set else None
-            for name, names in get_names_read(type(self)).items()
-            for read in names
-        }
 
 
 def write_date_as_int(value: datetime | int | float) -> int:
@@ -471,6 +505,12 @@ class JWTClaims(JWTBaseModel):
         now = settings.get_now()
         leeway = settings.leeway
 
+        # a model cannot tell null from a missing claim, but this one was meant to be a date
+        if operation == Operation.DECODE:
+            for name in self._checked_names:
+                if name in self.model_fields_set and getattr(self, name) is None:
+                    raise ValueError(f"'{name}' claim must not be null")
+
         # check nbf >= iat, for a token that is being made. RFC 7519 does not ask for it, and
         # some issuers write an earlier nbf for the clocks that are late
         if (
@@ -510,6 +550,7 @@ class JWTClaims(JWTBaseModel):
     def with_issued_at(self) -> Self:
         """Get a copy issued now. If it has an expiration too, it moves with it, so that the
         claims are valid for as long as before."""
+        # model_construct() can leave out a claim that the model requires
         iat = getattr(self, "iat", None)
         exp = getattr(self, "exp", None)
         now = self._get_now()
@@ -550,7 +591,10 @@ class JWTClaims(JWTBaseModel):
 ####################################################################
 # models that would not check a registered name
 
-_checked_models: WeakSet[type[JWTBaseModel]] = WeakSet()
+# the models that were checked, with what get_fields_by_name() says of them
+_checked_models: WeakKeyDictionary[type[JWTBaseModel], dict[str, str]] = (
+    WeakKeyDictionary()
+)
 
 
 def refuse_unchecked_model(model: type[JWTBaseModel]) -> None:
@@ -562,13 +606,19 @@ def refuse_unchecked_model(model: type[JWTBaseModel]) -> None:
             "settings of the validation: use a validator or a class method instead"
         )
 
-    names_read, names_written = get_names_read(model), get_names_written(model)
+    paths_read, names_written = get_paths_read(model), get_names_written(model)
     for name in model._checked_names:
-        # first name read: another one would win over it
-        if names_read.get(name, [])[:1] != [name] or names_written[name] != name:
+        # first place read: another one would win over it
+        if paths_read.get(name, [])[:1] != [(name,)] or names_written.get(name) != name:
             raise TypeError(
                 f"{model.__name__} does not read and write {name!r} under its own name, so "
                 f"it would not be checked: declare it as a field with alias={name!r}"
+            )
+    for name, count in Counter(names_written.values()).items():
+        if count > 1:
+            raise TypeError(
+                f"{model.__name__} has several fields written as {name!r}, a name that a "
+                "token must only have once"
             )
 
     dates = JWTClaims._checked_names
@@ -581,14 +631,21 @@ def refuse_unchecked_model(model: type[JWTBaseModel]) -> None:
                     "JWTDatetimeFloat: a datetime is not written as a number of seconds"
                 )
     elif not issubclass(model, JOSEHeader):
+        first_names = {path[0] for paths in paths_read.values() for path in paths}
         for name in dates:
-            if name in names_written.values() or any(
-                name in names for names in names_read.values()
-            ):
+            if name in first_names or name in names_written.values():
                 raise TypeError(
                     f"{model.__name__} has {name!r} but does not check it: it must "
                     "inherit from JWTClaims"
                 )
+
+
+def _explain_repeated_name(model: type[BaseModel], field: str, name: str) -> str:
+    paths = get_paths_read(model)[field]
+    if (name,) in paths:
+        return f"{name!r} is given twice: it is also the field {field!r}"
+    read = ".".join(map(str, paths[0]))
+    return f"{name!r} must be given as {read!r}, the name that {model.__name__} reads"
 
 
 _PLAIN_DATES = (datetime, AwareDatetime, NaiveDatetime, PastDatetime, FutureDatetime)
@@ -596,8 +653,12 @@ _PLAIN_DATES = (datetime, AwareDatetime, NaiveDatetime, PastDatetime, FutureDate
 
 def _is_plain_date(annotation: Any, metadata: Any) -> bool:
     """Whether a type is a date that pydantic reads and writes in its own way."""
+    # what is behind a NewType, or a name given with "type Name = ..."
+    for attribute in ("__supertype__", "__value__"):
+        if hasattr(annotation, attribute):
+            return _is_plain_date(getattr(annotation, attribute), metadata)
     if get_origin(annotation) is Annotated:
         return _is_plain_date(annotation.__origin__, annotation.__metadata__)
-    if annotation in _PLAIN_DATES:
-        return _DATE_READER not in metadata
-    return any(_is_plain_date(choice, metadata) for choice in get_args(annotation))
+    if get_origin(annotation) in (Union, UnionType):
+        return any(_is_plain_date(choice, metadata) for choice in get_args(annotation))
+    return annotation in _PLAIN_DATES and _DATE_READER not in metadata

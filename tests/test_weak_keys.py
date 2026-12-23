@@ -120,9 +120,17 @@ class TestHMAC:
             algorithm = Alg(name)
             assert decode(encode({"sub": "me"}, key, algorithm), key, algorithm).sub
 
-    def test_warning_names_the_line_of_the_caller(self):
+    @pytest.mark.parametrize(
+        "load",
+        [
+            lambda: OctKey.import_key(b"short", allow_weak=True),
+            lambda: OctKey.import_verifying_key(b"short", allow_weak=True),
+            lambda: import_jwk({"kty": "oct", "k": "c2hvcnQ"}, allow_weak=True),
+        ],
+    )
+    def test_warning_names_the_line_of_the_caller(self, load):
         with pytest.warns(KeyLengthSecurityWarning) as warned:
-            OctKey.import_key(b"short", allow_weak=True)
+            load()
         assert warned[0].filename == __file__
 
     def test_no_warning_for_a_good_secret(self):

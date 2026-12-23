@@ -164,18 +164,26 @@ def validate(
 ) -> ModelT:
     """Validate claims or headers, and get them in a new instance of the model."""
     context = {"operation": operation, TIME_SETTINGS_KEY: settings}
-    if isinstance(data, JWTBaseModel) and type(data) is model:
-        # by the names of the fields: a model can read and write a claim under two names. And
-        # without what it computes
-        values = data.model_dump(
-            exclude_none=True, by_alias=False, round_trip=True, warnings=False
-        )
-        return model.model_validate(values, context=context, by_alias=False, by_name=True)
     if isinstance(data, JWTBaseModel):
+        if type(data) is model:
+            return data._get_validated_copy(context)
         data = data._to_token_dict()  # another model reads what the token would have
     return model.model_validate(data, context=context)
 
 
-def write_json(data: JWTBaseModel | dict[str, Any]) -> str:
-    """Write claims or headers as they are in a token. Any fault raises a ValueError."""
+def write_json(
+    data: JWTBaseModel | dict[str, Any],
+    model: type[JWTBaseModel] | None = None,
+    settings: TimeSettings = DEFAULT_TIME_SETTINGS,
+) -> str:
+    """Write claims or headers as they are in a token, once a model accepts them, if there is
+    one. Any fault raises a ValueError.
+
+    An instance of this model is checked, then written as it is: its validators have already
+    changed what they had to, and some of them would change it twice.
+    """
+    if model is not None:
+        validated = validate(data, model, Operation.ENCODE, settings)
+        if type(data) is not model:
+            data = validated
     return dump_json_object(data) if isinstance(data, dict) else data.to_json()

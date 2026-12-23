@@ -27,6 +27,12 @@ def describe_value(value: object, max_length: int = 32) -> str:
 
 MAX_SHOWN_ERRORS = 10  # a list of a token can have thousands of wrong items
 
+# the messages of pydantic that have the value
+_MESSAGES_WITHOUT_VALUE = {
+    "union_tag_invalid": "Input tag is not one of the expected tags",
+    "byte_size_unit": "Input has an unknown unit of bytes",
+}
+
 
 def pydantic_validation_errors_to_str(
     validation_errors: Sequence[Mapping[str, Any]],
@@ -34,12 +40,7 @@ def pydantic_validation_errors_to_str(
     """Describe validation errors without the values, which can be personal data."""
     lines = []
     for error in validation_errors[:MAX_SHOWN_ERRORS]:
-        # the only message of pydantic that has the value
-        message = (
-            "Input tag is not one of the expected tags"
-            if error["type"] == "union_tag_invalid"
-            else trim_str(error["msg"])
-        )
+        message = _MESSAGES_WITHOUT_VALUE.get(error["type"]) or trim_str(error["msg"])
         place = f"{trim_str(str(error['loc']), 64)} -> " if error["loc"] else ""
         lines.append(f"{place}validation failed ({error['type']}): {message}")
     if len(validation_errors) > MAX_SHOWN_ERRORS:
@@ -114,7 +115,11 @@ def parse_json_object(data: bytes, unique_names: bool = False) -> dict[str, Any]
     a text anywhere. With unique_names, a repeated name is refused; otherwise
     the last one is used.
     """
-    text = data.decode("utf-8")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        # not chained: the original error holds the whole text
+        raise ValueError("JSON is not in UTF-8") from None
     try:
         decoded = (_json_unique_names_decoder if unique_names else _json_decoder).decode(
             text

@@ -3,7 +3,7 @@
 from typing import Any, Literal
 
 import pytest
-from pydantic import AliasChoices, ConfigDict, Field
+from pydantic import AliasChoices, ConfigDict, Field, field_validator
 
 from superjwt import (
     Alg,
@@ -168,21 +168,30 @@ def test_critical_header_declared_by_the_model(
 @pytest.mark.parametrize(
     "model, headers, error",
     [
-        (RegionHeader, {"crit": ["region"]}, "missing 'region'"),
-        (RegionHeader, {"region": None, "crit": ["region"]}, "missing 'region'"),
+        (RegionHeader, {"crit": ["region"]}, "'region', which is missing"),
+        (
+            RegionHeader,
+            {"region": None, "crit": ["region"]},
+            "'region', which is missing",
+        ),
         (RegionHeader, {"region": "asia", "crit": ["region"]}, "literal_error"),
-        (RegionHeader, {"region": "eu", "crit": ["region", "zone"]}, "missing 'zone'"),
+        (
+            RegionHeader,
+            {"region": "eu", "crit": ["region", "zone"]},
+            "'zone', which is not d",
+        ),
         (RegionHeader, {"region": "eu", "crit": ["region"] * 2}, "must not repeat"),
         (RegionHeader, {"region": "eu", "z": 1, "crit": ["z"]}, "'z', which is not decl"),
         # the name in the model is not the name in the token
-        (AliasHeader, {URL: "eu", "crit": ["region"]}, "missing 'region'"),
-        (AliasHeader, {"region": "eu", "crit": ["region"]}, "missing 'region'"),
+        (AliasHeader, {URL: "eu", "crit": ["region"]}, "'region', which is not decl"),
+        (AliasHeader, {"region": "eu", "crit": ["region"]}, "'region', which is not d"),
         # not supported, so refused
-        (ChoicesHeader, {"crit": ["zone"]}, "missing 'zone'"),
+        (ChoicesHeader, {"crit": ["zone"]}, "'zone', which is missing"),
+        (ChoicesHeader, {"region": "eu", "crit": ["zone"]}, "'zone', which is missing"),
         (Base64Header, {"b64": False, "crit": ["b64"]}, "'b64', which is not supported"),
-        (JOSEHeader, {"b64": False, "crit": ["b64"]}, "'b64', which is not declared"),
+        (JOSEHeader, {"b64": False, "crit": ["b64"]}, "'b64', which is not supported"),
         (JOSEHeader, {"crit": []}, "non-empty"),
-        (JOSEHeader, {"crit": None}, "must not be null"),
+        (JOSEHeader, {"crit": None}, "must be a list"),
         (JOSEHeader, {"crit": "exp"}, "list_type"),
         (JOSEHeader, {"crit": [1]}, "string_type"),
         (JOSEHeader, {"crit": ["crit"]}, "standard header 'crit'"),
@@ -226,3 +235,34 @@ def test_repeated_header_is_refused(headers: bytes, validation: Any):
     """Another reader of the same token could use the other value."""
     with pytest.raises(InvalidHeadersError, match="not valid JSON"):
         read(headers, validation)
+
+
+def test_critical_header_is_looked_for_in_what_is_written():
+    """The name that the token has, not the one that the model reads."""
+
+    class ZoneHeader(JOSEHeader):
+        region: str | None = Field(
+            None, validation_alias="region", serialization_alias="zone"
+        )
+
+    headers = {"alg": "HS256", "region": "eu", "crit": ["region"]}
+    for given, model in ((headers, ZoneHeader), (ZoneHeader(**headers), ZoneHeader)):  # type: ignore
+        with pytest.raises(HeadersValidationError, match="'region', which is missing"):
+            encode({}, SECRET_KEY, "HS256", headers=given, headers_validation=model)
+
+
+def test_critical_header_that_a_model_changes():
+    class SplitHeader(JOSEHeader):
+        region: str | None = None
+
+        @field_validator("crit", mode="before")
+        @classmethod
+        def split(cls, value: Any) -> Any:
+            return value.split() if isinstance(value, str) else ["region"]
+
+    for crit in ("region", 1, {"region": 1}):
+        with pytest.raises(HeadersValidationError, match="must be a list"):
+            read({"alg": "HS256", "region": "eu", "crit": crit}, SplitHeader)
+    for crit in ([1], [["region"]], ["region", "zone"]):
+        with pytest.raises(HeadersValidationError, match="which is missing"):
+            read({"alg": "HS256", "region": "eu", "crit": crit}, SplitHeader)

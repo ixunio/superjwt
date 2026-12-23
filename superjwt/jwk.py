@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 
 from superjwt.exceptions import InvalidKeyError
 from superjwt.keys import (
+    EC_CURVES,
     ECKey,
     Key,
     OctKey,
@@ -29,11 +30,8 @@ from superjwt.utils import (
 
 
 # name of the curve in a JWK -> curve, size in bytes of the numbers
-EC_CURVES: dict[str, tuple[ec.EllipticCurve, int]] = {
-    "P-256": (ec.SECP256R1(), 32),
-    "P-384": (ec.SECP384R1(), 48),
-    "P-521": (ec.SECP521R1(), 66),
-    "secp256k1": (ec.SECP256K1(), 32),
+EC_CURVES_BY_NAME: dict[str, tuple[ec.EllipticCurve, int]] = {
+    name: (curve, (curve.key_size + 7) // 8) for _, name, curve in EC_CURVES
 }
 RSA_PRIME_MEMBERS = ("p", "q", "dp", "dq", "qi")
 PRIVATE_MEMBERS = frozenset({"k", "d", *RSA_PRIME_MEMBERS, "oth"})
@@ -204,7 +202,7 @@ def _read_curve(jwk: Mapping[str, Any], supported: Mapping[str, Any]) -> Any:
 def _read_ec(
     jwk: Mapping[str, Any], is_private: bool
 ) -> ec.EllipticCurvePrivateKey | ec.EllipticCurvePublicKey:
-    curve, size = _read_curve(jwk, EC_CURVES)
+    curve, size = _read_curve(jwk, EC_CURVES_BY_NAME)
     x, y = _read_integer(jwk, "x", size), _read_integer(jwk, "y", size)
     public = ec.EllipticCurvePublicNumbers(x, y, curve)
     if not is_private:
@@ -253,7 +251,7 @@ def _public_members(key: Key) -> dict[str, Any]:
         }
     if isinstance(key, ECKey):
         ec_numbers = key._get_or_derive_public_key_obj().public_numbers()
-        for name, (curve, size) in EC_CURVES.items():
+        for name, (curve, size) in EC_CURVES_BY_NAME.items():
             if curve.name == ec_numbers.curve.name:
                 return {
                     "kty": "EC",
@@ -286,7 +284,7 @@ def _private_members(key: Key) -> dict[str, Any]:
         members["qi"] = _encode_integer(rsa_numbers.iqmp)
     elif isinstance(key, ECKey):
         ec_numbers = key._get_private_key_obj().private_numbers()
-        _, size = EC_CURVES[members["crv"]]
+        _, size = EC_CURVES_BY_NAME[members["crv"]]
         members["d"] = _encode(ec_numbers.private_value.to_bytes(size, "big"))
     else:
         assert isinstance(key, OKPKey)

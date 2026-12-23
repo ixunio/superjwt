@@ -174,7 +174,11 @@ def test_ordinary_dates():
     assert claims.iat == datetime.fromtimestamp(NOW - 11, UTC) + timedelta(
         milliseconds=250
     )
-    decode(forge({"exp": None, "sub": "a"}), SECRET_KEY, Alg.HS256)
+    for name in ("iat", "nbf", "exp"):
+        with pytest.raises(
+            ClaimsValidationError, match=f"'{name}' claim must not be null"
+        ):
+            decode(forge({name: None, "sub": "a"}), SECRET_KEY, Alg.HS256)
     for name in ("seen", "measured"):
         with pytest.raises(ClaimsValidationError):
             compact = forge({name: "2020-01-01T00:00:00Z"})

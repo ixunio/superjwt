@@ -3,6 +3,7 @@ public key could sign with it."""
 
 import base64
 import re
+from collections.abc import Iterator
 
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
@@ -10,15 +11,15 @@ from cryptography.hazmat.primitives import serialization
 
 # what a text editor can leave before the content of a file: UTF-8 byte order mark and spaces
 BLANKS = b"\xef\xbb\xbf \t\r\n\v\f\x00"
-_AROUND_A_KEY = BLANKS + b"\"'"
+_AROUND_A_KEY = BLANKS + b"\"'" + b"\xff\xfe"  # quotes, and the byte order mark of UTF-16
 
 
 def describe_key(secret: bytes) -> str | None:
     """Say what a secret is, if it is recognized as a key of another kind.
 
     This guards against a mistake, in the formats in which such a key is usually stored or
-    published: PEM, DER, OpenSSH and JWK, as they are or in Base64. Some cannot be recognized,
-    such as the 32 bytes of an Ed25519 key alone, which look like a secret.
+    published: PEM, DER, OpenSSH and JWK, as they are, in Base64 or in UTF-16. Some cannot be
+    recognized, such as the 32 bytes of an Ed25519 key alone, which look like a secret.
     """
     for reading in _get_readings(secret):
         if is_pem_format(reading) or is_ssh_key(reading) or is_der_key(reading):
@@ -28,23 +29,20 @@ def describe_key(secret: bytes) -> str | None:
     return None
 
 
-def _get_readings(data: bytes) -> list[bytes]:
-    """Get a secret as it is, and what is inside if it is the content of a key file with
-    something around it, in UTF-16, or in Base64 as in many environment variables."""
-    text = data
-    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
-        text = data.decode("utf-16", "ignore").encode("utf-8", "ignore")
-    text = text.lstrip(_AROUND_A_KEY)
-    readings = [data] if text == data else [data, text]
-    encoded = b"".join(text.rstrip(_AROUND_A_KEY).split()).rstrip(b"=")
-    try:
-        decoded = base64.b64decode(
-            encoded.replace(b"-", b"+").replace(b"_", b"/") + b"=" * (-len(encoded) % 4),
-            validate=True,
-        )
-    except ValueError:
-        return readings
-    return [*readings, decoded]
+def _get_readings(data: bytes) -> Iterator[bytes]:
+    """Get a secret as it is, and what it contains if it is the content of a key file with
+    something around it, in UTF-16, or in Base64, once or twice."""
+    for _ in range(3):
+        # without its zeros, UTF-16 is the same text as ASCII
+        text = data.replace(b"\x00", b"").strip(_AROUND_A_KEY)
+        yield from {data, data.lstrip(_AROUND_A_KEY), text}  # often the same
+        # many environment variables have a backslash and an "n" for the end of a line
+        encoded = b"".join(text.replace(b"\\r", b"").replace(b"\\n", b"").split())
+        encoded = encoded.rstrip(b"=").replace(b"-", b"+").replace(b"_", b"/")
+        try:
+            data = base64.b64decode(encoded + b"=" * (-len(encoded) % 4), validate=True)
+        except ValueError:
+            return
 
 
 # The marker alone, wherever it is and whatever follows it. cryptography loads a PEM text in
@@ -56,7 +54,7 @@ _PEM_RE = re.compile(rb"----[- ]BEGIN [A-Z0-9 ]+[- ]----")
 
 def is_pem_format(key: bytes) -> bool:
     """Return True if key is a PEM text, or looks like one."""
-    return _PEM_RE.search(key) is not None
+    return b"BEGIN " in key and _PEM_RE.search(key) is not None
 
 
 # Based on https://github.com/pyca/cryptography/blob/bcb70852d577b3f490f015378c75cba74986297b/src/cryptography/hazmat/primitives/serialization/ssh.py#L40-L46
@@ -130,8 +128,9 @@ def is_der_key(data: bytes) -> bool:
     return False
 
 
-# the member that every JWK has, or the one of a set, also as Python writes a dict
-_JWK_RE = re.compile(rb"""["']kty["']\s*:|["']keys["']\s*:\s*\[""")
+# The member that every JWK has, or the one of a set. Also as Python writes a dict, and in a
+# JSON text, where a quote has a backslash before it.
+_JWK_RE = re.compile(rb"""["']kty\\?["']\s*:|["']keys\\?["']\s*:\s*\[""")
 
 
 def is_jwk_format(key: bytes) -> bool:

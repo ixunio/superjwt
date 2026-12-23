@@ -119,7 +119,7 @@ def add_key_id(
     if headers is None:
         return {"alg": algorithm.name, "typ": "JWT", "kid": kid}
     if isinstance(headers, dict):
-        return headers if "kid" in headers else {**headers, "kid": kid}
+        return headers if headers.get("kid") is not None else {**headers, "kid": kid}
     if isinstance(headers, JOSEHeader) and headers.kid is None:
         return headers.model_copy(update={"kid": kid})
     return headers
@@ -135,15 +135,12 @@ def encode_headers(
         raise TypeError("Headers must be a JOSEHeader instance, dict, or None")
 
     try:
-        if model is not None:
-            headers = validate(headers, model, Operation.ENCODE)
-        headers_json = write_json(headers)
+        headers_json = write_json(headers, model)
     except ValidationError as e:
         raise HeadersValidationError(validation_errors=e.errors()) from None
     except ValueError as e:
         raise InvalidHeadersError("Headers cannot be written as JSON") from e
-    # the algorithm as it is written, not as a model has it
-    check_algorithm_match(json.loads(headers_json).get("alg"), algorithm)
+    check_raw_headers(json.loads(headers_json), model, algorithm)
     return urlsafe_b64encode(headers_json.encode("utf-8"))
 
 
@@ -186,7 +183,9 @@ def jws_decode(
     if default_name is not None and headers_model in (None, JOSEHeader):
         check_algorithm_match(default_name, algorithm)
     else:
-        check_headers(decode_headers(encoded_headers), headers_model, algorithm)
+        headers = decode_headers(encoded_headers)
+        validate_headers(headers, headers_model)
+        check_raw_headers(headers, headers_model, algorithm)
 
     signature = decode_signature(encoded_signature)
     if not algorithm.verify(encoded_headers + b"." + encoded_payload, signature, key):
@@ -268,24 +267,32 @@ def decode_signature(encoded_signature: bytes) -> bytes:
         raise InvalidTokenError("Signature is not valid Base64url") from e
 
 
-def check_headers(
+def validate_headers(headers: dict[str, Any], model: type[JOSEHeader] | None) -> None:
+    """Validate the headers of a token with a model, if there is one."""
+    if model is None:
+        return
+    try:
+        validate(headers, model, Operation.DECODE)
+    except ValidationError as e:
+        raise HeadersValidationError(validation_errors=e.errors()) from None
+
+
+def check_raw_headers(
     headers: dict[str, Any],
     model: type[JOSEHeader] | None,
     algorithm: BaseJWSAlgorithm[Key],
 ) -> None:
-    """Validate the headers of a token with a model, if there is one, and check that they
-    name the algorithm that the caller expects."""
-    if model is not None:
-        # a model cannot tell null from a missing header
-        if headers.get("crit", ...) is None:
-            raise HeadersValidationError("'crit' header must not be null")
-        try:
-            validate(headers, model, Operation.DECODE)
-        except ValidationError as e:
-            raise HeadersValidationError(validation_errors=e.errors()) from None
-
-    # the algorithm as it is in the token, not as a model has read it
+    """Check the headers as they are in the token, not as a model has read or changed them."""
     check_algorithm_match(headers.get("alg"), algorithm)
+    if model is not None and "crit" in headers:
+        critical = headers["crit"]
+        if not isinstance(critical, list):
+            raise HeadersValidationError("'crit' header must be a list")
+        for name in critical:
+            if not isinstance(name, str) or headers.get(name) is None:
+                raise HeadersValidationError(
+                    f"'crit' header lists {describe_value(name)}, which is missing"
+                )
 
 
 def check_algorithm_match(value: object, algorithm: BaseJWSAlgorithm[Key]) -> None:
