@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.9.0 (2026-12-23)
 
 ### Upgrading from 0.8 (⚠️)
 
