@@ -68,11 +68,13 @@
 - **(breaking)** A date given as a number is always in seconds. Above 20 billion, it was read as milliseconds: a token not valid before the year 5138 was valid since 1973
 - :lock: An `alias_generator` in a claims model no longer renames the registered claims. With `to_pascal`, the model looked for `'Exp'` and an expired token was accepted
 - `encode()` writes a field under its alias. It used the name in Python, so a claim was lost when a token was decoded, then encoded again
-- **(breaking)** `encode()` always raises an `InvalidPayloadError` or an `InvalidHeadersError` for something that JSON does not have. It could be a `TypeError`, and `NaN` and `Infinity` in a claim were written as `null`
+- **(breaking)** `encode()` always raises an `InvalidPayloadError` or an `InvalidHeadersError` for something that JSON does not have. It could be a `TypeError`, and `NaN` and `Infinity` in a claim were written as `null`, or as they are, depending on the model
 - A headers model can have a field of a type that JSON does not have, such as a `UUID`, as a claims model can
 - **(breaking)** `with_expiration()` without any duration raises a `ValueError`. It made claims that were already expired
 - A date that a custom model declares with another type, such as `exp: int`, raises a `ClaimsValidationError` when it is not a finite number. A huge number raised an `OverflowError`, and an infinite one never expired
 - **(breaking)** Overriding the `now` property of a claims model no longer changes the time of the checks: use `spoof_time()` or `ValidationConfig(now=...)`
+- A model with a computed field wrote it twice in the token, and could not be encoded at all with `extra="forbid"`
+- A claim that has the name of a field, in a token where the model reads this field under another name, no longer replaces the value of the field in `to_dict()` or when the claims are encoded again
 
 *Algorithm & Key*
 

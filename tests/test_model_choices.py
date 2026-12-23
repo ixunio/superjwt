@@ -2,6 +2,7 @@
 not lose a claim."""
 
 import json
+import math
 import pickle
 import warnings
 from datetime import UTC, datetime, timedelta
@@ -18,6 +19,8 @@ from pydantic import (
     Field,
     HttpUrl,
     ValidationError,
+    computed_field,
+    create_model,
     field_serializer,
 )
 from pydantic.alias_generators import to_camel, to_pascal
@@ -44,6 +47,7 @@ from superjwt.exceptions import (
     TokenNotYetValidError,
     UnknownKeyError,
 )
+from superjwt.utils import urlsafe_b64decode
 from superjwt.validations import get_names_read
 
 from .tokens import DAY, NOW, SECRET_KEY, forge, read
@@ -572,3 +576,142 @@ def test_model_that_does_not_read_its_aliases():
     token = encode(claims, SECRET_KEY, "HS256")
     assert inspect(token).payload == {"tid": "acme"}
     assert get_names_read("tenant", ByNameOnly) == ["tenant"]
+
+
+# ============================================================================
+# A name is written once
+# ============================================================================
+
+
+class Computed(JWTClaims):
+    @computed_field(alias="Tenant")  # type: ignore[prop-decorator]
+    @property
+    def tenant(self) -> str:
+        return f"tenant of {self.sub}"
+
+
+class StrictComputed(Computed):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ReadsTid(JWTClaims):
+    tenant: str | None = Field(None, validation_alias="tid")
+
+
+class Holder(JWTClaims):
+    inside: Computed
+
+
+def read_names_written(token: bytes) -> list[str]:
+    """Get all the names, also a repeated one, of the claims of a token."""
+    text = urlsafe_b64decode(token.split(b".")[1])
+    names: list[str] = []
+    json.loads(text, object_pairs_hook=lambda pairs: names.extend(k for k, _ in pairs))
+    return sorted(names)
+
+
+@pytest.mark.parametrize("model", [Computed, StrictComputed])
+@pytest.mark.parametrize("validation", [Validation.DEFAULT, Validation.DISABLE])
+def test_computed_field_is_written_once(model: type[Computed], validation: Any):
+    """RFC 7519, section 4: the names of the claims must be unique."""
+    token = encode(model(sub="me"), SECRET_KEY, "HS256", validation=validation)
+    assert read_names_written(token) == ["Tenant", "sub"]
+    assert inspect(token).payload == {"sub": "me", "Tenant": "tenant of me"}
+
+
+def test_computed_field_is_not_taken_from_a_token():
+    claims = read(forge({"sub": "me", "Tenant": "other", "tenant": "x"}), Computed)
+    assert claims.tenant == "tenant of me"
+    renewed = claims.model_copy(update={"sub": "you"})
+    for token in (
+        encode(renewed, SECRET_KEY, "HS256"),
+        encode(renewed, SECRET_KEY, "HS256", validation=Validation.DISABLE),
+    ):
+        assert read_names_written(token) == ["Tenant", "sub", "tenant"]
+        assert inspect(token).payload["Tenant"] == "tenant of you"
+
+
+def test_computed_field_of_a_model_inside_another_one():
+    token = encode(Holder(inside=Computed(sub="me")), SECRET_KEY, "HS256")
+    assert read_names_written(token) == ["Tenant", "inside", "sub"]
+    assert inspect(token).payload["inside"] == {"sub": "me", "Tenant": "tenant of me"}
+
+
+def test_value_of_a_field_is_not_hidden_by_another_claim():
+    """The model reads its tenant in 'tid': another claim is named as the field."""
+    payload = {"tid": "acme", "tenant": "other"}
+    claims = read(forge(payload), ReadsTid)
+    assert claims.tenant == "acme"
+    assert claims.to_dict() == {"tenant": "acme"}
+    token = encode(claims, SECRET_KEY, "HS256")
+    assert read_names_written(token) == ["tenant"]
+    assert inspect(token).payload == {"tenant": "acme"}
+
+    # with the same name for reading and writing, both claims are kept
+    claims = read(forge(payload), Tenant)
+    assert claims.to_dict() == {"tenant": "acme"}
+    claims.revalidate()
+    assert inspect(encode(claims, SECRET_KEY, "HS256")).payload == payload
+
+    # nothing is hidden by a field without a value
+    claims = read(forge({"tenant": "other"}), ReadsTid)
+    assert claims.tenant is None
+    assert inspect(encode(claims, SECRET_KEY, "HS256")).payload == {"tenant": "other"}
+
+
+def test_two_fields_that_exchange_their_names():
+    class Exchanged(JWTClaims):
+        a: str = Field(validation_alias="x", serialization_alias="y")
+        b: str = Field(validation_alias="y", serialization_alias="x")
+
+    claims = Exchanged.model_validate({"x": "A", "y": "B"})
+    token = encode(claims, SECRET_KEY, "HS256")
+    assert inspect(token).payload == {"y": "A", "x": "B"}
+
+
+# ============================================================================
+# Settings of pydantic
+# ============================================================================
+
+
+@pytest.mark.parametrize("number", [math.nan, math.inf, -math.inf])
+def test_numbers_written_as_the_model_chooses(number: float):
+    class Constants(JWTClaims):
+        model_config = ConfigDict(ser_json_inf_nan="constants")
+
+        ratio: float
+
+    class Strings(JWTClaims):
+        model_config = ConfigDict(ser_json_inf_nan="strings")
+
+        ratio: float
+        other: list[None]
+
+    for validation in (Validation.DEFAULT, Validation.DISABLE):
+        with pytest.raises(InvalidPayloadError, match="cannot be written as JSON"):
+            encode(Constants(ratio=number), SECRET_KEY, "HS256", validation=validation)
+        token = encode(
+            Strings(ratio=number, other=[None]),
+            SECRET_KEY,
+            "HS256",
+            validation=validation,
+        )
+        assert isinstance(inspect(token).payload["ratio"], str)
+
+    named = JWTClaims(sub="Infinity and NaN")
+    assert read(encode(named, SECRET_KEY, "HS256")).sub == named.sub
+
+
+@pytest.mark.parametrize("options", [{"frozen": True}, {"validate_assignment": True}])
+def test_model_that_controls_its_changes(options: Any):
+    model = create_model(
+        "Controlled", __base__=type("Base", (JWTClaims,), {"model_config": options})
+    )
+    token = forge({"sub": "me", "exp": NOW - 5})
+    settings = ValidationConfig(model=model, now=datetime.fromtimestamp(NOW, UTC))
+    with pytest.raises(TokenExpiredError):
+        decode(token, SECRET_KEY, "HS256", validation=settings)
+    settings = ValidationConfig(model=model, now=settings.now, leeway=60)
+    claims = decode(token, SECRET_KEY, "HS256", validation=settings)
+    renewed = encode(claims.with_expiration(minutes=5), SECRET_KEY, "HS256")
+    assert inspect(renewed).payload == {"sub": "me", "exp": NOW + 300}

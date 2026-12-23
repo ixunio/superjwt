@@ -107,6 +107,26 @@ class JWTBaseModel(BaseModel):
     def _get_now(self) -> datetime:
         return self._get_time_settings().get_now()
 
+    @model_validator(mode="after")
+    def _forget_repeated_values(self) -> Self:
+        """Forget what a token has under a name that this model writes itself, for a computed
+        field or for a field that it reads under another name. A name would be written twice,
+        and whoever reads the token would not see the value of the field."""
+        if not self.model_extra:
+            return self
+        model = type(self)
+        names = {
+            field.serialization_alias or name
+            for name, field in model.model_fields.items()
+            if getattr(self, name) is not None
+        }
+        names.update(
+            field.alias or name for name, field in model.model_computed_fields.items()
+        )
+        for name in names.intersection(self.model_extra):
+            del self.model_extra[name]
+        return self
+
     def revalidate(self, context: dict[str, Any] | None = None) -> None:
         """Re-validate the pydantic instance against its own model."""
         # not the instance itself: pydantic would look for the names of a token in it
@@ -121,14 +141,24 @@ class JWTBaseModel(BaseModel):
 
     def to_dict(self) -> dict[str, Any]:
         """Get the values by the names of the fields of the model."""
-        return self.model_dump(exclude_none=True, warnings=False)
+        # not the value that a token has under the name of a field with an alias
+        repeated = type(self).model_fields.keys() & (self.model_extra or {}).keys()
+        data = self.model_copy() if repeated else self
+        for name in repeated:
+            del (data.model_extra or {})[name]
+        return data.model_dump(exclude_none=True, warnings=False)
 
     def to_json(self) -> str:
         """Get the JSON text that encode() signs, with the names that a token has: the alias
         of a field, if it has one."""
         text = self.model_dump_json(exclude_none=True, by_alias=True, warnings=False)
-        # pydantic writes NaN and Infinity as null, which would change what the token says
-        if "null" in text and _has_infinite_number(self._to_token_dict()):
+        # pydantic writes NaN and Infinity as null, which would change what the token says, or
+        # as they are, which is not JSON. A model can choose to write them as a text
+        if (
+            any(word in text for word in ("null", "NaN", "Infinity"))
+            and self.model_config.get("ser_json_inf_nan") != "strings"
+            and _has_infinite_number(self._to_token_dict())
+        ):
             raise ValueError("NaN and Infinity are not valid in JSON")
         return text
 
@@ -146,13 +176,15 @@ class JWTBaseModel(BaseModel):
 
     def _to_dict_to_validate(self) -> dict[str, Any]:
         """Get the values of the token by the names that this model reads, which can be
-        different from the ones that it writes."""
-        data = self._to_token_dict()
-        for name, read in self._get_names_to_validate().items():
-            written = type(self).model_fields[name].serialization_alias or name
-            if read != written and written in data:
-                data[read] = data.pop(written)
-        return data
+        different from the ones that it writes, and without what it computes."""
+        data = self.model_dump(
+            exclude_none=True, by_alias=True, round_trip=True, warnings=False
+        )
+        names = {
+            type(self).model_fields[name].serialization_alias or name: read
+            for name, read in self._get_names_to_validate().items()
+        }
+        return {names.get(name, name): value for name, value in data.items()}
 
     def spoof_time(self, set_now: datetime | None) -> None:
         """Spoof the current time for testing purposes. Set to None to disable spoofing."""
