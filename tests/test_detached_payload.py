@@ -282,7 +282,7 @@ def test_payload_which_cannot_be_written():
         {"a": nested},
         "\ud800",
     ):
-        with pytest.raises(InvalidPayloadError, match="cannot be written as JSON"):
+        with pytest.raises(InvalidPayloadError, match=r"written as (JSON|UTF-8)"):
             read(compact, payload)
     for wrong_type in (1, [], object()):
         with pytest.raises(TypeError, match="Expected str or bytes"):

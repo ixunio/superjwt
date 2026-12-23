@@ -190,6 +190,11 @@ def decode(
 
     if model is None:
         return construct_unvalidated(JWTBaseModel, claims)
+    if issubclass(model, JWTClaims):
+        # a model cannot tell null from a missing claim, but this one should be a date
+        for name in JWTClaims._checked_names:
+            if name in claims and claims[name] is None:
+                raise ClaimsValidationError(f"'{name}' claim must not be null")
     try:
         return validate(claims, model, Operation.DECODE, time_settings)
     except ValidationError as e:
@@ -278,6 +283,9 @@ def detached_payload_as_bytes(payload: DetachedPayload) -> bytes:
         if isinstance(payload, (JWTBaseModel, dict)):
             payload = write_json(payload)
         return as_bytes(payload)
+    except UnicodeEncodeError:
+        # not chained: the original error holds the whole payload
+        raise InvalidPayloadError("Detached payload cannot be written as UTF-8") from None
     except ValueError as e:
         raise InvalidPayloadError("Detached payload cannot be written as JSON") from e
 

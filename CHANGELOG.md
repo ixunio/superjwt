@@ -74,6 +74,7 @@ These changes can ask for a change in your code:
 - A header name that is repeated is refused, and so is `'crit'` when it is null, repeats a name or lists a standard header
 - A header listed in `'crit'` is accepted when your headers model declares it
 - `encode()` writes a field under its alias. The claim was lost when a token was decoded, then encoded again
+- `encode()` checks the dates as they are written. A model could sign a token that never expires, although its `'exp'` was accepted
 - A claim given by the name of its field, when the model reads its alias, is refused instead of being signed under the wrong name
 - `encode()` applied the serializers and the validators of an instance twice
 - `encode()` raises an `InvalidPayloadError` or an `InvalidHeadersError` for something that JSON does not have. `NaN` was written as `null`

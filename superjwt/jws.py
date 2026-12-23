@@ -1,6 +1,5 @@
 """Sign and verify the compact form of a token (JWS, RFC 7515), whatever its claims mean."""
 
-import json
 from typing import Any
 
 from pydantic import BaseModel, ValidationError, computed_field
@@ -16,7 +15,7 @@ from superjwt.exceptions import (
     SizeExceededError,
 )
 from superjwt.keys import Key
-from superjwt.models import JOSEHeader, Operation
+from superjwt.models import JOSEHeader, Operation, get_paths_read
 from superjwt.utils import (
     describe_value,
     parse_json_object,
@@ -135,13 +134,14 @@ def encode_headers(
         raise TypeError("Headers must be a JOSEHeader instance, dict, or None")
 
     try:
-        headers_json = write_json(headers, model)
+        headers_json = write_json(headers, model).encode("utf-8")
+        headers_written = parse_json_object(headers_json, unique_names=True)
     except ValidationError as e:
         raise HeadersValidationError(validation_errors=e.errors()) from None
     except ValueError as e:
         raise InvalidHeadersError("Headers cannot be written as JSON") from e
-    check_raw_headers(json.loads(headers_json), model, algorithm)
-    return urlsafe_b64encode(headers_json.encode("utf-8"))
+    check_raw_headers(headers_written, model, algorithm)
+    return urlsafe_b64encode(headers_json)
 
 
 ####################################################################
@@ -288,10 +288,18 @@ def check_raw_headers(
         critical = headers["crit"]
         if not isinstance(critical, list):
             raise HeadersValidationError("'crit' header must be a list")
+        ignored = set()  # a model reads only one of the names that a field can have
+        for paths in get_paths_read(model).values():
+            present = [path[0] for path in paths if path[0] in headers]
+            ignored.update(present[1:])
         for name in critical:
             if not isinstance(name, str) or headers.get(name) is None:
                 raise HeadersValidationError(
                     f"'crit' header lists {describe_value(name)}, which is missing"
+                )
+            if name in ignored:
+                raise HeadersValidationError(
+                    f"'crit' header lists {describe_value(name)}, which is not read"
                 )
 
 

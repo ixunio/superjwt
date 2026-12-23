@@ -118,14 +118,16 @@ def parse_json_object(data: bytes, unique_names: bool = False) -> dict[str, Any]
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
-        # not chained: the original error holds the whole text
+        # not chained: this error holds the whole text
         raise ValueError("JSON is not in UTF-8") from None
     try:
         decoded = (_json_unique_names_decoder if unique_names else _json_decoder).decode(
             text
         )
-        if _SURROGATE_ESCAPE_RE.search(text):
-            json.dumps(decoded, ensure_ascii=False).encode("utf-8")
+        if _SURROGATE_ESCAPE_RE.search(text) and not can_be_utf8(
+            json.dumps(decoded, ensure_ascii=False)
+        ):
+            raise ValueError("JSON has a lone surrogate")
     except RecursionError:
         raise ValueError("JSON is nested too deeply") from None
     if not isinstance(decoded, dict):

@@ -7,7 +7,7 @@ import pickle
 import warnings
 from datetime import UTC, datetime, timedelta
 from enum import Enum
-from typing import Annotated, Any, ClassVar, Literal, NewType
+from typing import Annotated, Any, ClassVar, Literal, NewType, TypeVar
 from uuid import UUID
 
 import pytest
@@ -27,6 +27,7 @@ from pydantic import (
     create_model,
     field_serializer,
     field_validator,
+    model_serializer,
     model_validator,
 )
 from pydantic.alias_generators import to_camel, to_pascal
@@ -59,6 +60,9 @@ from superjwt.models import get_paths_read
 from superjwt.utils import urlsafe_b64decode
 
 from .tokens import DAY, NOW, SECRET_KEY, forge, read
+
+
+T = TypeVar("T", bound=datetime)
 
 
 # ============================================================================
@@ -155,7 +159,7 @@ def test_revalidate_still_finds_the_faults():
         RequiredTenant.model_construct(tenant=1),
         Tenant.model_construct(tenant="acme", exp=NOW - DAY),
     ):
-        with pytest.raises((ValidationError, TokenExpiredError)):
+        with pytest.raises((ValueError, TokenExpiredError)):
             claims.revalidate()
 
 
@@ -391,6 +395,8 @@ def test_model_with_its_own_init():
         PastDatetime | FutureDatetime,
         NewType("Date", datetime),
         TypeAliasType("Date", datetime | None),
+        TypeAliasType("Optional", T | None, type_params=(T,))[datetime],  # type: ignore
+        T,
     ],
 )
 def test_date_that_pydantic_reads_in_its_own_way(claim: str, annotation: Any):
@@ -406,7 +412,7 @@ def test_date_with_more_conditions():
     class Described(JWTClaims):
         iat: Annotated[JWTDatetimeInt, Field(description="A date")]
         nbf: Annotated[JWTDatetimeFloat | None, Field(description="A date")] = None
-        exp: TypeAliasType("Date", JWTDatetimeFloat)  # type: ignore[valid-type]
+        exp: TypeAliasType("Date", JWTDatetimeFloat | T, type_params=(T,))[None]  # type: ignore
         seen: datetime | None = None  # not a date that is checked
 
     claims = {"iat": NOW, "nbf": NOW, "exp": NOW + DAY, "seen": "2026-01-02T00:00:00Z"}
@@ -1141,6 +1147,136 @@ def test_instance_is_still_checked():
             encode(claims, SECRET_KEY, "HS256")
         with pytest.raises(ValidationError):
             claims.revalidate()
+
+
+class Renewed(JWTClaims):
+    exp: JWTDatetimeInt = Field(default_factory=lambda: datetime.fromtimestamp(NOW + 60))
+
+
+@pytest.mark.parametrize("validation", [Validation.DEFAULT, Renewed])
+def test_date_that_is_checked_but_not_signed(validation: Any):
+    """The model gives a date in the place of None, so the claims are accepted. But the
+    instance does not have it, so the token would never expire."""
+    claims = Renewed(sub="me")
+    assert inspect(encode(claims, SECRET_KEY, "HS256")).payload == claims.to_dict()
+    changed = claims.model_copy()
+    changed.exp = None  # type: ignore[assignment]
+    for without in (
+        changed,
+        claims.model_copy(update={"exp": None}),
+        Renewed.model_construct(sub="me", exp=None),
+    ):
+        with pytest.raises(InvalidPayloadError) as caught:
+            encode(without, SECRET_KEY, "HS256", validation=validation)
+        assert "'exp' claim is not written" in str(caught.value.__cause__)
+
+
+@pytest.mark.parametrize("claim", ["exp", "nbf", "iat"])
+def test_date_that_is_written_in_another_way(claim: str):
+    class Other(JWTClaims):
+        @field_serializer(claim, when_used="json")
+        def write(self, value: Any) -> Any:
+            return written
+
+    written: Any = None
+    date = NOW + 60 if claim == "exp" else NOW - 60
+    for wrong in (None, str(date), date * 1000, date + 1, "2099-01-01", True):
+        written = wrong
+        for claims in ({claim: date}, Other(**{claim: date})):  # type: ignore[arg-type]
+            with pytest.raises(InvalidPayloadError):
+                encode(claims, SECRET_KEY, "HS256", validation=Other)
+    written = date + 0.5
+    encode({claim: date}, SECRET_KEY, "HS256", validation=Other)
+
+
+@pytest.mark.parametrize("change", [None, 60, 10**8])
+def test_date_that_the_model_changes_when_it_is_written(change: int | None):
+    """The copy that is checked was changed too, so it agrees with the token. But neither has
+    the date of the claims."""
+
+    class Changed(JWTClaims):
+        @model_serializer(mode="wrap")
+        def write(self, handler: Any) -> dict[str, Any]:
+            values = handler(self)
+            values.pop("exp")
+            return values if change is None else {**values, "exp": NOW + 60 + change}
+
+    claims = {"sub": "me", "exp": NOW + 60}
+    for given in (claims, Changed(**claims)):  # type: ignore[arg-type]
+        with pytest.raises(InvalidPayloadError) as caught:
+            encode(given, SECRET_KEY, "HS256", validation=Changed)
+        assert "'exp' claim is not written" in str(caught.value.__cause__)
+
+
+class Permission(BaseModel):
+    level: int = Field(0, alias="lvl", le=10)
+
+
+class Permitted(JWTClaims):
+    one: Permission | None = Permission()
+    several: list[Permission] = Field(default_factory=list)
+    by_name: dict[str, Permission] = Field(default_factory=dict)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"one": {"lvl": 99}},
+        {"several": [Permission(), {"lvl": 99}]},
+        {"by_name": {"a": {"lvl": 99}}},
+    ],
+)
+def test_dict_in_the_place_of_a_model(change: dict[str, Any]):
+    """It was checked by the names of its fields, so nothing looked at 'lvl'."""
+    claims = Permitted().model_copy(update=change)
+    with pytest.raises(InvalidPayloadError) as caught:
+        encode(claims, SECRET_KEY, "HS256")
+    assert "in the place of a Permission" in str(caught.value.__cause__)
+    # a model is checked again, also after a change
+    permission = Permission(lvl=5)
+    claims = Permitted(one=None, several=[permission], by_name={"a": permission})
+    token = encode(claims, SECRET_KEY, "HS256")
+    assert inspect(token).payload == {
+        "several": [{"lvl": 5}],
+        "by_name": {"a": {"lvl": 5}},
+    }
+    permission.level = 99
+    with pytest.raises(ClaimsValidationError):
+        encode(claims, SECRET_KEY, "HS256")
+
+
+def test_model_construct_with_both_names():
+    class Short(JWTClaims):
+        tenant: str | None = Field(None, alias="tid", max_length=4)
+
+    claims = Short.model_construct(tenant="ok", tid="much too long")
+    with pytest.raises(InvalidPayloadError) as caught:
+        encode(claims, SECRET_KEY, "HS256")
+    assert "'tenant' must be given as 'tid'" in str(caught.value.__cause__)
+
+
+def test_model_that_is_not_an_object():
+    class AsList(JWTClaims):
+        @model_serializer
+        def write(self) -> list[str]:
+            return ["exp"]
+
+    class HeadersAsList(JOSEHeader):
+        @model_serializer
+        def write(self) -> list[str]:
+            return ["alg"]
+
+    for validation in (Validation.DEFAULT, Validation.DISABLE):
+        with pytest.raises((InvalidPayloadError, ValidationError)):
+            encode(AsList(), SECRET_KEY, "HS256", validation=validation)
+        with pytest.raises((InvalidHeadersError, ValidationError)):
+            encode(
+                {},
+                SECRET_KEY,
+                "HS256",
+                headers=HeadersAsList(alg="HS256"),
+                headers_validation=validation,
+            )
 
 
 def test_types_that_json_does_not_have():

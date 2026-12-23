@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from pydantic import ValidationError
+from pydantic import ValidationError, field_validator
 
 from superjwt import (
     Alg,
@@ -183,6 +183,21 @@ def test_ordinary_dates():
         with pytest.raises(ClaimsValidationError):
             compact = forge({name: "2020-01-01T00:00:00Z"})
             decode(compact, SECRET_KEY, Alg.HS256, validation=CustomClaims)
+
+
+def test_model_that_reads_a_date_in_its_own_way():
+    """Such as the one of an issuer that writes 0 for a token that never expires."""
+
+    class ZeroIsNever(JWTClaims):
+        @field_validator("exp", mode="before")
+        @classmethod
+        def read_zero(cls, value: Any) -> Any:
+            return None if value == 0 else value
+
+    compact = forge({"exp": 0})
+    assert decode(compact, SECRET_KEY, Alg.HS256, validation=ZeroIsNever).exp is None
+    with pytest.raises(TokenExpiredError):
+        decode(compact, SECRET_KEY, Alg.HS256)
 
 
 def test_dates_given_by_the_caller():

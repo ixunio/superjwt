@@ -1,11 +1,16 @@
 """How the claims and the headers of a token are validated: with which model, and at which
 time."""
 
+import json
+import re
 from dataclasses import replace
 from datetime import datetime
 from enum import Enum
 from inspect import isclass
 from typing import Any, Generic, TypeVar, overload
+
+from pydantic import BaseModel
+from pydantic_core import PydanticSerializationError
 
 from superjwt.models import (
     DEFAULT_TIME_SETTINGS,
@@ -16,8 +21,10 @@ from superjwt.models import (
     Operation,
     TimeSettings,
 )
-from superjwt.utils import describe_value, dump_json_object
+from superjwt.utils import describe_value, dump_json_object, seconds_between
 
+
+_FUNCTION_ERROR_RE = re.compile(r"(Error calling function `[^`]*`).*", re.DOTALL)
 
 ModelT = TypeVar("ModelT", bound=JWTBaseModel)
 
@@ -182,8 +189,52 @@ def write_json(
     An instance of this model is checked, then written as it is: its validators have already
     changed what they had to, and some of them would change it twice.
     """
-    if model is not None:
-        validated = validate(data, model, Operation.ENCODE, settings)
-        if type(data) is not model:
-            data = validated
-    return dump_json_object(data) if isinstance(data, dict) else data.to_json()
+    try:
+        if model is None:
+            return dump_json_object(data) if isinstance(data, dict) else data.to_json()
+
+        checked = validate(data, model, Operation.ENCODE, settings)
+        if isinstance(data, JWTBaseModel) and type(data) is model:
+            _refuse_dict_for_model(data, checked)
+            text = data.to_json()
+        else:
+            text = checked.to_json()
+    except PydanticSerializationError as e:
+        # after the name of a function, what it says can have the value
+        raise ValueError(_FUNCTION_ERROR_RE.sub(r"\1", str(e))) from None
+    for claims in (checked, data):
+        if isinstance(claims, JWTClaims) and type(claims) is model:
+            _check_written_dates(text, claims)
+    return text
+
+
+def _refuse_dict_for_model(value: Any, checked: Any) -> None:
+    """Refuse an instance where a dict was put in the place of a model: it was checked by the
+    names of the fields, which are not the ones that it would be signed with."""
+    if isinstance(checked, BaseModel):
+        if isinstance(value, dict):
+            raise ValueError(f"A dict is in the place of a {type(checked).__name__}")
+        for name, inside in checked.__dict__.items():
+            _refuse_dict_for_model(getattr(value, name, None), inside)
+    elif isinstance(checked, (list, tuple)) and isinstance(value, (list, tuple)):
+        for item, inside in zip(value, checked, strict=False):
+            _refuse_dict_for_model(item, inside)
+    elif isinstance(checked, dict) and isinstance(value, dict):
+        for key, inside in checked.items():
+            _refuse_dict_for_model(value.get(key), inside)
+
+
+def _check_written_dates(text: str, claims: JWTClaims) -> None:
+    """Check that the dates of a token are the ones of these claims. A model can give a date
+    to replace None, or write it in another way."""
+    written = json.loads(text)
+    for name in claims._checked_names:
+        date, date_written = getattr(claims, name), written.get(name)
+        if date is None and date_written is None:
+            continue
+        if (
+            date is None
+            or date_written is None
+            or abs(seconds_between(date_written, date)) >= 1  # it can lose its decimals
+        ):
+            raise ValueError(f"'{name}' claim is not written as it was checked")

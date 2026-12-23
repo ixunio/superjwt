@@ -70,12 +70,33 @@ def test_messages_of_pydantic_with_the_value():
     assert "zoe" not in str(exc.value)
 
 
-def test_payload_is_not_kept_in_the_error():
-    """repr() of a UnicodeDecodeError shows all that could not be decoded."""
+@pytest.mark.parametrize(
+    ("payload", "cause"),
+    [
+        (b"\xff" + EMAIL.encode(), "JSON is not in UTF-8"),
+        (b'{"a":"\\ud800%s"}' % EMAIL.encode(), "JSON has a lone surrogate"),
+    ],
+)
+def test_payload_is_not_kept_in_the_error(payload: bytes, cause: str):
+    """repr() of a UnicodeError shows the whole text."""
     with pytest.raises(InvalidPayloadError, match="not valid JSON") as exc:
-        decode(forge(b"\xff" + EMAIL.encode()), SECRET_KEY, Alg.HS256)
-    assert str(exc.value.__cause__) == "JSON is not in UTF-8"
-    assert exc.value.__cause__.__suppress_context__  # type: ignore[union-attr]
+        decode(forge(payload), SECRET_KEY, Alg.HS256)
+    assert repr(exc.value.__cause__) == f"ValueError({cause!r})"
+
+
+def test_claims_that_cannot_be_written_are_not_kept_in_the_error():
+    claims = JWTClaims(sub="me")
+    claims.exp = EMAIL  # type: ignore[assignment]
+    for validation in (Validation.DEFAULT, Validation.DISABLE):
+        with pytest.raises(InvalidPayloadError) as exc:
+            encode(claims, SECRET_KEY, Alg.HS256, validation=validation)
+        assert "write_date_as_int" in str(exc.value.__cause__)
+        assert EMAIL not in "".join(traceback.format_exception(exc.value))
+
+    detached = encode({}, SECRET_KEY, Alg.HS256, detach_payload=True)
+    with pytest.raises(InvalidPayloadError) as exc:
+        decode(detached, SECRET_KEY, Alg.HS256, with_detached_payload=f"\ud800{EMAIL}")
+    assert EMAIL not in repr(exc.value.__cause__)
 
 
 def test_values_are_in_an_attribute():

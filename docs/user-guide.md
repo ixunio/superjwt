@@ -1149,7 +1149,11 @@ decode(old_compact, secret_key, Alg.HS256, validation=SessionClaims)  # --> ✅ 
 /// note | An instance is checked, then signed as it is
 When you give `encode()` a `dict`, it signs what your model makes of it. When you give it an instance of your model, the validators have already run once: they run again to check it, but `encode()` signs the instance itself, which is the text of `.to_json()`. What a validator changes at that moment is not signed.
 
-If your fields have an alias, a validator with `mode="before"` receives the names of the fields when it checks an instance, and the names of the token otherwise.
+If your fields have an alias, a validator with `mode="before"` receives the names of the fields when it checks an instance, and the names of the token otherwise. So does a function that chooses among several models (`Discriminator`).
+///
+
+/// note | One name to read, another one to write
+With `alias`, a field has the same name in the tokens that you read and in the ones that you write. With `validation_alias` or `serialization_alias` alone, it does not: your model will not find this claim in its own tokens.
 ///
 
 /// note | Strict mode

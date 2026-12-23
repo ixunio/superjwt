@@ -201,6 +201,9 @@ class JWTBaseModel(BaseModel):
         )
 
     def _get_validated_copy(self, context: dict[str, Any]) -> Self:
+        for name in self._get_repeated_names():
+            if name in type(self).model_fields:  # model_construct() does not refuse it
+                raise ValueError(_explain_repeated_name(type(self), name, name))
         # by the names of the fields: a model can read and write a claim under two names. And
         # without what it computes
         values = self.model_dump(
@@ -226,7 +229,10 @@ class JWTBaseModel(BaseModel):
             and _has_infinite_number(self._to_token_dict())
         ):
             raise ValueError("NaN and Infinity are not valid in JSON")
-        if self._get_repeated_names() & {*get_names_written(type(self)).values()}:
+        if not text.startswith("{"):  # a model can have its own serializer
+            raise ValueError("A model must be written as a JSON object")
+        repeated = self._get_repeated_names()
+        if repeated and repeated & {*get_names_written(type(self)).values()}:
             raise ValueError("A name is repeated in a JSON object")
         return text
 
@@ -505,12 +511,6 @@ class JWTClaims(JWTBaseModel):
         now = settings.get_now()
         leeway = settings.leeway
 
-        # a model cannot tell null from a missing claim, but this one was meant to be a date
-        if operation == Operation.DECODE:
-            for name in self._checked_names:
-                if name in self.model_fields_set and getattr(self, name) is None:
-                    raise ValueError(f"'{name}' claim must not be null")
-
         # check nbf >= iat, for a token that is being made. RFC 7519 does not ask for it, and
         # some issuers write an earlier nbf for the clocks that are late
         if (
@@ -653,8 +653,12 @@ _PLAIN_DATES = (datetime, AwareDatetime, NaiveDatetime, PastDatetime, FutureDate
 
 def _is_plain_date(annotation: Any, metadata: Any) -> bool:
     """Whether a type is a date that pydantic reads and writes in its own way."""
-    # what is behind a NewType, or a name given with "type Name = ..."
-    for attribute in ("__supertype__", "__value__"):
+    alias = get_origin(annotation)
+    if getattr(getattr(alias, "__value__", None), "__parameters__", ()):
+        # a name given with "type Name[T] = ..."
+        return _is_plain_date(alias.__value__[get_args(annotation)], metadata)
+    # what is behind a name given with "type Name = ...", a NewType or a TypeVar
+    for attribute in ("__value__", "__supertype__", "__bound__"):
         if hasattr(annotation, attribute):
             return _is_plain_date(getattr(annotation, attribute), metadata)
     if get_origin(annotation) is Annotated:

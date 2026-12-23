@@ -3,7 +3,7 @@
 from typing import Any, Literal
 
 import pytest
-from pydantic import AliasChoices, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from superjwt import (
     Alg,
@@ -188,6 +188,7 @@ def test_critical_header_declared_by_the_model(
         # not supported, so refused
         (ChoicesHeader, {"crit": ["zone"]}, "'zone', which is missing"),
         (ChoicesHeader, {"region": "eu", "crit": ["zone"]}, "'zone', which is missing"),
+        (ChoicesHeader, {"region": "a", "zone": "b", "crit": ["zone"]}, "is not read"),
         (Base64Header, {"b64": False, "crit": ["b64"]}, "'b64', which is not supported"),
         (JOSEHeader, {"b64": False, "crit": ["b64"]}, "'b64', which is not supported"),
         (JOSEHeader, {"crit": []}, "non-empty"),
@@ -266,3 +267,16 @@ def test_critical_header_that_a_model_changes():
     for crit in ([1], [["region"]], ["region", "zone"]):
         with pytest.raises(HeadersValidationError, match="which is missing"):
             read({"alg": "HS256", "region": "eu", "crit": crit}, SplitHeader)
+
+
+def test_headers_that_a_reader_would_refuse():
+    class Twice(BaseModel):
+        a: int = Field(1, serialization_alias="c")
+        b: int = Field(2, serialization_alias="c")
+
+    for headers in (
+        {"alg": "HS256", "n": 10**5000},
+        JOSEHeader(alg="HS256", twice=Twice()),  # type: ignore[call-arg]
+    ):
+        with pytest.raises(InvalidHeadersError, match="cannot be written as JSON"):
+            encode({}, SECRET_KEY, "HS256", headers=headers)
