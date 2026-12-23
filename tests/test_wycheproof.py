@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from superjwt import KeySet, Validation, decode_with_key_set, import_jwk
 from superjwt.exceptions import InvalidPayloadError, SuperJWTError
 
@@ -60,7 +61,7 @@ def is_signature_accepted(keys: dict[str, Any], token: str) -> bool:
             headers_validation=Validation.DISABLE,
         )
     except InvalidPayloadError as e:
-        return "not a valid JSON" in str(e) or "result in a mapping" in str(e)
+        return "not valid JSON" in str(e) or "not a JSON object" in str(e)
     except SuperJWTError:
         return False
     return True

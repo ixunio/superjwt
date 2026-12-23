@@ -3,39 +3,18 @@ from typing import Any
 
 import pytest
 from pydantic import Field
-from superjwt.exceptions import TokenExpiredError, TokenNotYetValidError
-from superjwt.jwt import decode, encode
-from superjwt.shared import Alg
-from superjwt.validations import (
+
+from superjwt import (
+    Alg,
     JOSEHeader,
     JWTClaims,
     JWTDatetimeFloat,
     JWTDatetimeInt,
     Operation,
+    decode,
+    encode,
 )
-
-
-# ============================================================================
-# Test Fixtures
-# ============================================================================
-
-
-class ModelA(JWTClaims):
-    """First pydantic model for testing - requires field_a."""
-
-    field_a: str  # Required field
-
-
-class ModelB(JWTClaims):
-    """Second pydantic model for testing - requires field_b."""
-
-    field_b: str  # Required field
-
-
-class CustomModel(JWTClaims):
-    """Custom model with additional field for testing."""
-
-    custom_field: int
+from superjwt.exceptions import TokenExpiredError, TokenNotYetValidError
 
 
 # ============================================================================
@@ -326,7 +305,7 @@ class TestTimeIntegrityValidation:
         assert claims._get_time_settings().leeway == 0
 
         # Test that negative leeway raises ValueError
-        with pytest.raises(ValueError, match="Leeway must be a non-negative float"):
+        with pytest.raises(ValueError, match="Leeway must be a finite number"):
             claims.set_leeway(-1)
 
     # JWTClaims Expiration / IssuedAt Method Tests

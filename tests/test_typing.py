@@ -12,6 +12,8 @@ from superjwt import (
     JWTClaims,
     KeySet,
     OctKey,
+    OKPKey,
+    RSAKey,
     Validation,
     ValidationConfig,
     decode,
@@ -19,7 +21,6 @@ from superjwt import (
     encode,
     import_jwk,
 )
-from superjwt.keys import OKPKey, RSAKey
 
 
 KEY = OctKey.import_key(b"x" * 32)

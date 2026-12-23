@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel, to_pascal
+
 from superjwt import (
     Alg,
     JWTBaseModel,

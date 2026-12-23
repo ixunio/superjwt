@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+
 from superjwt import (
     Alg,
     JWTBaseModel,
@@ -18,7 +19,8 @@ from superjwt.exceptions import (
     TokenExpiredError,
     TokenNotYetValidError,
 )
-from superjwt.validations import TimeSettings, choose_claims_validation
+from superjwt.models import TimeSettings
+from superjwt.validations import choose_claims_validation
 
 from .tokens import NOW, SECRET_KEY, forge
 
@@ -76,12 +78,11 @@ def test_time_is_only_ignored_on_request():
     "validation", [None, False, "disable", "default", {}, JWTClaims(), Validation, dict]
 )
 def test_validation_that_cannot_be_understood(validation: Any):
-    """None disabled every check, while model=None is the default model."""
     for token in (forge({"sub": "me"}), b"not even a token"):
-        with pytest.raises(TypeError, match="Validation must be"):
+        with pytest.raises(TypeError, match="'validation' must be"):
             decode(token, SECRET_KEY, Alg.HS256, validation=validation)
     for claims in ({"sub": "me"}, JWTClaims(sub="me"), None):
-        with pytest.raises(TypeError, match="Validation must be"):
+        with pytest.raises(TypeError, match="'validation' must be"):
             encode(claims, SECRET_KEY, Alg.HS256, validation=validation)
 
 
@@ -119,7 +120,6 @@ def instance() -> ModelA:
         (JWTClaims, JWTClaims, JWTClaims),
         (ValidationConfig(), JWTClaims, ModelA),
         (ValidationConfig(leeway=1), JWTClaims, ModelA),
-        # the model was ignored for an instance
         (ValidationConfig(model=ModelB), ModelB, ModelB),
         (ValidationConfig(model=JWTBaseModel), JWTBaseModel, JWTBaseModel),
     ],

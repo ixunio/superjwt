@@ -17,6 +17,7 @@ from pydantic import (
     model_validator,
 )
 from pydantic.alias_generators import to_camel
+
 from superjwt import (
     Alg,
     JOSEHeader,

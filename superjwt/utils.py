@@ -1,3 +1,5 @@
+"""Text, JSON, Base64url and dates: what the other modules share."""
+
 import base64
 import binascii
 import json
@@ -16,7 +18,7 @@ def trim_str(s: str, max_length: int = 200) -> str:
     return s[:max_length] + "..."
 
 
-def show(value: object, max_length: int = 32) -> str:
+def describe_value(value: object, max_length: int = 32) -> str:
     """Describe in an error a value that comes from outside: short, and on one line."""
     if value is None or isinstance(value, str):
         return repr(value if value is None else trim_str(value, max_length))
@@ -38,10 +40,8 @@ def pydantic_validation_errors_to_str(
             if error["type"] == "union_tag_invalid"
             else trim_str(error["msg"])
         )
-        lines.append(
-            f"{trim_str(str(error['loc']), 64)} -> " * bool(error["loc"])
-            + f"validation failed ({error['type']}): {message}"
-        )
+        place = f"{trim_str(str(error['loc']), 64)} -> " if error["loc"] else ""
+        lines.append(f"{place}validation failed ({error['type']}): {message}")
     if len(validation_errors) > MAX_SHOWN_ERRORS:
         lines.append(f"and {len(validation_errors) - MAX_SHOWN_ERRORS} other errors")
     return "\n".join(lines)
@@ -52,11 +52,11 @@ def as_bytes(s: str | bytes) -> bytes:
         return s.encode("utf-8")
     if isinstance(s, bytes):
         return s
-    raise TypeError("Expected str or bytes")
+    raise TypeError(f"Expected str or bytes, not {type(s).__name__}")
 
 
 def can_be_utf8(s: str) -> bool:
-    """Return False for a text with half of a surrogate pair."""
+    """Return False for a text with a lone surrogate."""
     try:
         s.encode("utf-8")
     except UnicodeEncodeError:
@@ -110,8 +110,8 @@ def parse_json_object(data: bytes, unique_names: bool = False) -> dict[str, Any]
     TypeError if it is not an object.
 
     Stricter than json.loads(): only UTF-8 is read (RFC 7515, section 2), not UTF-16 or
-    UTF-32. NaN and Infinity are refused, and half of a surrogate pair too: Python cannot
-    write such a text anywhere. With unique_names, a repeated name is refused; otherwise
+    UTF-32. NaN and Infinity are refused, and a lone surrogate too: Python cannot write such
+    a text anywhere. With unique_names, a repeated name is refused; otherwise
     the last one is used.
     """
     text = data.decode("utf-8")
@@ -135,18 +135,18 @@ def urlsafe_b64decode(s: bytes) -> bytes:
     revoked tokens would only know one of them.
     """
     if b"+" in s or b"/" in s or b"=" in s:
-        raise binascii.Error
+        raise binascii.Error("Not a character of Base64url")
 
     pad = -len(s) % 4
     if pad == 3:
-        raise binascii.Error
+        raise binascii.Error("Wrong length")
+    # the last character has some unused bits, which must be zero
+    if (pad == 1 and s[-1] not in b"AEIMQUYcgkosw048") or (
+        pad == 2 and s[-1] not in b"AQgw"
+    ):
+        raise binascii.Error("Unused bits are not zero")
 
-    safe_ending = (b"AEIMQUYcgkosw048", b"AQgw")
-    if pad and s[-1] not in safe_ending[pad - 1]:
-        raise binascii.Error
-
-    s += b"=" * pad
-    return base64.b64decode(s, b"-_", validate=True)
+    return base64.b64decode(s + b"=" * pad, b"-_", validate=True)
 
 
 def urlsafe_b64encode(s: bytes) -> bytes:
@@ -166,12 +166,10 @@ def _get_timestamp(date: object) -> float:
     raise ValueError("Date must be a datetime or a finite number of seconds")
 
 
-def delta_datetime_timestamp(
-    dt1: datetime | float | int, dt2: datetime | float | int
-) -> float:
-    """Return the difference in seconds between two datetime objects or timestamps.
+def seconds_between(end: datetime | float | int, start: datetime | float | int) -> float:
+    """Get the seconds from one date to another, given as datetimes or as timestamps.
 
-    A model of the caller can give another type to a date of a token: anything else than a
+    A model of the caller can give another type to a date of a token: anything that is not a
     date raises a ValueError, which refuses the token.
     """
-    return _get_timestamp(dt1) - _get_timestamp(dt2)
+    return _get_timestamp(end) - _get_timestamp(start)

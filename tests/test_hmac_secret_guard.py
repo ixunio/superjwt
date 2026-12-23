@@ -12,6 +12,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 from cryptography.x509.oid import NameOID
+
 from superjwt import Alg, OctKey, decode, encode
 from superjwt.exceptions import InvalidKeyError
 from superjwt.utils import urlsafe_b64encode
@@ -80,10 +81,10 @@ def certificate() -> bytes:
 
 
 def refuse(secret: bytes) -> None:
-    with pytest.raises(InvalidKeyError, match="should not be used as an HMAC secret"):
+    with pytest.raises(InvalidKeyError, match="must not be used as an HMAC secret"):
         OctKey.import_key(secret)
     # also when the key is given directly
-    with pytest.raises(InvalidKeyError, match="should not be used as an HMAC secret"):
+    with pytest.raises(InvalidKeyError, match="must not be used as an HMAC secret"):
         decode(encode({}, "a" * 64, Alg.HS256), secret, Alg.HS256)
 
 

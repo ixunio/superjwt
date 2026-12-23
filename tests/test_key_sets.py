@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+
 from superjwt import (
     Alg,
     ECKey,
@@ -101,8 +102,8 @@ class TestOwnKeys:
             (["secret"], "made of keys"),
             ([ECKey.generate("P-256"), named(RSA, "a", "RS256")], "no 'kid'"),
             ([named(RSA, "a", "RS256"), named(RSA, "a", "PS256")], "Several keys"),
-            ([named(RSA, "a")], "choose one"),
-            ([OctKey.generate(64)], "choose one"),
+            ([named(RSA, "a")], "single algorithm"),
+            ([OctKey.generate(64)], "single algorithm"),
             (
                 [named(RSA, "a", "RS256"), named(OctKey.generate(32), "b", "HS256")],
                 "both",

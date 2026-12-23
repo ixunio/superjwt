@@ -6,6 +6,7 @@ import traceback
 
 import pytest
 from pydantic import ValidationError
+
 from superjwt import (
     Alg,
     JOSEHeader,
@@ -51,11 +52,9 @@ def test_claims_are_not_in_the_text_of_the_error():
         assert name in text
     assert "validation failed (int_parsing)" in text
 
-    # neither in the error of pydantic, which is part of the traceback
-    chain = [exc.value, exc.value.__cause__]
-    lines = [traceback.format_exception_only(type(e), e) for e in chain if e]
-    assert len(lines) == 2
-    assert EMAIL not in str(lines)
+    # neither in the traceback, where the error of pydantic would show the claims again
+    assert exc.value.__cause__ is None
+    assert EMAIL not in "".join(traceback.format_exception(exc.value))
 
 
 def test_values_are_in_an_attribute():

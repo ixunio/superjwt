@@ -16,7 +16,7 @@ _AROUND_A_KEY = BLANKS + b"\"'"
 def describe_key(secret: bytes) -> str | None:
     """Say what a secret is, if it is recognized as a key of another kind.
 
-    This protects from a mistake, in the formats in which such a key is usually stored or
+    This guards against a mistake, in the formats in which such a key is usually stored or
     published: PEM, DER, OpenSSH and JWK, as they are or in Base64. Some cannot be recognized,
     such as the 32 bytes of an Ed25519 key alone, which look like a secret.
     """
@@ -47,52 +47,16 @@ def _get_readings(data: bytes) -> list[bytes]:
     return [*readings, decoded]
 
 
-# Based on https://github.com/hynek/pem/blob/7ad94db26b0bc21d10953f5dbad3acfdfacf57aa/src/pem/_core.py#L224-L252
-_PEMS = {
-    b"CERTIFICATE",
-    b"X509 CERTIFICATE",
-    b"TRUSTED CERTIFICATE",
-    b"PRIVATE KEY",
-    b"PUBLIC KEY",
-    b"ENCRYPTED PRIVATE KEY",
-    b"OPENSSH PRIVATE KEY",
-    b"DSA PRIVATE KEY",
-    b"RSA PRIVATE KEY",
-    b"RSA PUBLIC KEY",
-    b"EC PRIVATE KEY",
-    b"DH PARAMETERS",
-    b"NEW CERTIFICATE REQUEST",
-    b"CERTIFICATE REQUEST",
-    b"SSH2 PUBLIC KEY",
-    b"SSH2 ENCRYPTED PRIVATE KEY",
-    b"X509 CRL",
-    b"PKCS7",
-}
-
-# Match BEGIN/END markers anywhere (lookahead allows overlapping markers) rather than
-# requiring strict line layout: the cryptography loader accepts PEM variants (tab before
-# END, CR-only line endings, single-line) that a layout-strict regex would miss, which
-# would let a public key slip through as an HMAC secret (see GHSA-ffc3-869f-jxw9).
-_PEM_MARKER_RE = re.compile(
-    b"(?=(----[- ](BEGIN|END) (" + b"|".join(_PEMS) + b")[- ]----))"
-)
+# The marker alone, wherever it is and whatever follows it. cryptography loads a PEM text in
+# many layouts: without line ends, with spaces before the end marker, or after other lines. A
+# pattern that describes them misses one some day, and a public key becomes an HMAC secret
+# (as in PyJWT, GHSA-ffc3-869f-jxw9). SSH2 keys have four dashes and a space.
+_PEM_RE = re.compile(rb"----[- ]BEGIN [A-Z0-9 ]+[- ]----")
 
 
 def is_pem_format(key: bytes) -> bool:
-    """Return True if key contains a BEGIN marker followed later by a matching END marker.
-
-    Single O(n) pass, no regex backtracking.
-    """
-    if b"BEGIN" not in key:  # much faster than the regular expression
-        return False
-    begin_markers: dict[bytes, int] = {}
-    for marker in _PEM_MARKER_RE.finditer(key):
-        marker_type, label = marker.group(2), marker.group(3)
-        if marker_type == b"BEGIN":
-            begin_markers[label] = marker.start(1) + len(marker.group(1))
-        elif label in begin_markers and begin_markers[label] < marker.start(1):
-            return True
-    return False
+    """Return True if key is a PEM text, or looks like one."""
+    return _PEM_RE.search(key) is not None
 
 
 # Based on https://github.com/pyca/cryptography/blob/bcb70852d577b3f490f015378c75cba74986297b/src/cryptography/hazmat/primitives/serialization/ssh.py#L40-L46
@@ -104,7 +68,6 @@ _SSH_KEY_FORMATS = (
     b"ecdsa-sha2-nistp384",
     b"ecdsa-sha2-nistp521",
 )
-
 
 # A key type followed by its Base64 blob, wherever it is in the text: a line of an
 # authorized_keys file can start with options. The blob always starts with "AAAA", the
@@ -120,6 +83,7 @@ _SSH_BLOB_RE = re.compile(
 
 
 def is_ssh_key(key: bytes) -> bool:
+    """Return True if key is, or contains, a key in the format of OpenSSH."""
     if b"ssh-" not in key and b"ecdsa-" not in key:
         return False
     return (
@@ -139,6 +103,8 @@ def is_der_key(data: bytes) -> bool:
     if length & 0x80:
         header += length & 0x7F
         length = int.from_bytes(data[2:header], "big")
+    if len(data) < header + length:  # most secrets that start with a "0"
+        return False
     data = data[: header + length]
 
     from cryptography import x509  # slow to import

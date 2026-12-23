@@ -5,11 +5,11 @@ from collections.abc import Iterable, Iterator, Mapping
 from copy import copy
 from typing import Any, NamedTuple
 
+from superjwt.algorithms import Alg
 from superjwt.exceptions import InvalidAlgorithmError, InvalidKeyError, UnknownKeyError
 from superjwt.jwk import PRIVATE_MEMBERS, export_jwk, import_jwk, read_key_document
 from superjwt.keys import AsymmetricKey, Key, OctKey, RSAKey
-from superjwt.shared import Alg
-from superjwt.utils import show, trim_str
+from superjwt.utils import describe_value, trim_str
 
 
 # limits for the keys that someone else publishes, far above what is seen in practice:
@@ -45,20 +45,23 @@ class KeySet:
 
         keys = tuple(keys)
         if not keys:
-            raise InvalidKeyError("Set has no key")
+            raise InvalidKeyError("Key set has no key")
         for key in keys:
             if not isinstance(key, Key):
-                raise InvalidKeyError("Set must be made of keys, such as an ECKey")
+                raise InvalidKeyError("Key set must be made of keys, such as an ECKey")
             if key.kid is None and len(keys) > 1:
                 raise InvalidKeyError(
                     "Key has no 'kid', which a set of several keys needs"
                 )
             if key.kid in self._keys:
-                raise InvalidKeyError(f"Several keys have the 'kid' {show(key.kid, 64)}")
+                raise InvalidKeyError(
+                    f"Several keys have the 'kid' {describe_value(key.kid, 64)}"
+                )
             if len(key.usable_algorithms) != 1:
                 raise InvalidKeyError(
-                    f"Key with the 'kid' {show(key.kid, 64)} can be used with "
-                    f"{len(key.usable_algorithms)} algorithms: choose one with key.alg"
+                    f"Key with the 'kid' {describe_value(key.kid, 64)} fits "
+                    f"{', '.join(key.usable_algorithms) or 'no algorithm'}: it must have a "
+                    "single algorithm, chosen with key.alg"
                 )
             self._keys[key.kid] = (
                 _get_verifying_key(key),
@@ -66,7 +69,9 @@ class KeySet:
             )
 
         if len({isinstance(key, OctKey) for key in self}) > 1:
-            raise InvalidKeyError("Set must not have both HMAC secrets and public keys")
+            raise InvalidKeyError(
+                "Key set must not have both HMAC secrets and public keys"
+            )
 
     @classmethod
     def from_jwks(
@@ -145,7 +150,7 @@ def _get_verifying_key(key: Key) -> Key:
         return key.get_public_key()
     if key.key_ops is not None and "verify" not in key.key_ops:
         raise InvalidKeyError(
-            f"Key with the 'kid' {show(key.kid, 64)} cannot verify: see its 'key_ops'"
+            f"Key with the 'kid' {describe_value(key.kid, 64)} cannot verify: see its 'key_ops'"
         )
     return copy(key)
 
@@ -165,12 +170,12 @@ def _read_allowed_algorithms(algorithms: Iterable[Alg | str]) -> frozenset[str]:
 
 def _read_published(jwks: Mapping[str, Any] | str | bytes) -> list[Any]:
     if isinstance(jwks, (str, bytes)):
-        jwks = read_key_document(jwks, "Set of keys is not a valid JSON object")
+        jwks = read_key_document(jwks, "Key set is not a valid JSON object")
     keys = jwks.get("keys") if isinstance(jwks, Mapping) else None
     if not isinstance(keys, list):
-        raise InvalidKeyError("Set of keys must be an object with a list named 'keys'")
+        raise InvalidKeyError("Key set must be an object with a list named 'keys'")
     if len(keys) > MAX_PUBLISHED_KEYS:
-        raise InvalidKeyError(f"Set has more than {MAX_PUBLISHED_KEYS} keys")
+        raise InvalidKeyError(f"Key set has more than {MAX_PUBLISHED_KEYS} keys")
     return keys
 
 
@@ -185,7 +190,7 @@ def _import_published_key(jwk: Any, allowed: frozenset[str]) -> Key:
     if key.key_ops is not None and "verify" not in key.key_ops:
         raise InvalidKeyError("Key cannot verify: see its 'key_ops'")
     if isinstance(key, RSAKey):
-        numbers = key._get_public_key().public_numbers()
+        numbers = key._get_public_key_obj().public_numbers()
         if (
             numbers.n.bit_length() > MAX_PUBLISHED_RSA_BITS
             or numbers.e.bit_length() > MAX_PUBLISHED_RSA_EXPONENT_BITS

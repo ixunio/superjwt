@@ -1,5 +1,5 @@
-"""What the author of a model can choose does not turn a check off without a sign, and does
-not lose a claim."""
+"""Whatever the author of a model chooses, no check is turned off without an error, and no
+claim is lost."""
 
 import json
 import math
@@ -7,23 +7,27 @@ import pickle
 import warnings
 from datetime import UTC, datetime, timedelta
 from enum import Enum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 from uuid import UUID
 
 import pytest
 from pydantic import (
     AliasChoices,
     AliasPath,
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
+    FutureDatetime,
     HttpUrl,
+    PastDatetime,
     ValidationError,
     computed_field,
     create_model,
     field_serializer,
 )
 from pydantic.alias_generators import to_camel, to_pascal
+
 from superjwt import (
     Alg,
     JOSEHeader,
@@ -47,8 +51,8 @@ from superjwt.exceptions import (
     TokenNotYetValidError,
     UnknownKeyError,
 )
+from superjwt.models import get_names_read
 from superjwt.utils import urlsafe_b64decode
-from superjwt.validations import get_names_read
 
 from .tokens import DAY, NOW, SECRET_KEY, forge, read
 
@@ -235,6 +239,28 @@ class FoundInside(JWTClaims):
     exp: JWTDatetimeInt | None = Field(None, validation_alias=AliasPath("times", "exp"))
 
 
+class FirstOfTwoNames(JWTClaims):
+    """The other name wins: an expired token would add it to be accepted for longer."""
+
+    exp: JWTDatetimeInt = Field(validation_alias=AliasChoices("expires", "exp"))
+
+
+class ByNameToo(RenamedByGenerator):
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class RenamedForWriting(JWTClaims):
+    """The readers of the token would not find when it expires."""
+
+    exp: JWTDatetimeInt | None = Field(None, serialization_alias="expires")
+
+
+class ByNameOnly(JWTClaims):
+    model_config = ConfigDict(validate_by_alias=False, validate_by_name=True)
+
+    nbf: JWTDatetimeInt | None = Field(None, alias="not_before")
+
+
 class LateModel(JWTClaims):
     """Not complete before its first use, so its aliases are not known at first."""
 
@@ -255,36 +281,123 @@ class DefinedLater(BaseModel):
         (Renamed, "nbf"),
         (RenamedForReading, "iat"),
         (FoundInside, "exp"),
+        (FirstOfTwoNames, "exp"),
+        (ByNameToo, "exp"),
+        (RenamedForWriting, "exp"),
+        (ByNameOnly, "nbf"),
         (LateModel, "exp"),
     ],
 )
 def test_model_that_renames_a_checked_claim(model: type[JWTClaims], claim: str):
-    """The claim of the token was among the unknown ones, so an expired token was accepted."""
+    """The claim of the token would be among the unknown ones, so an expired token would be
+    accepted."""
+    message = f"does not read and write '{claim}'"
+    claims = {"sub": "me", "expires": NOW + DAY, "Exp": NOW + DAY, "exp": NOW + DAY}
     for validation in (model, ValidationConfig(model=model)):
-        for _ in range(2):
-            with pytest.raises(TypeError, match=f"does not read '{claim}'"):
-                read(forge({"sub": "me"}), validation)
+        for _ in range(2):  # the answer is kept for the next time
+            with pytest.raises(TypeError, match=message):
+                read(forge(claims), validation)
+            with pytest.raises(TypeError, match=message):
+                encode(claims, SECRET_KEY, "HS256", validation=validation)
+    with pytest.raises(TypeError, match=message):
+        model(**claims)
 
 
-def test_model_that_reads_a_checked_claim_under_two_names():
-    class TwoNames(JWTClaims):
-        exp: JWTDatetimeInt = Field(validation_alias=AliasChoices("expires", "exp"))
-        nbf: JWTDatetimeInt | None = Field(None, alias="nbf")
+def test_second_name_for_reading():
+    """The registered name wins, and the other one is only read without it."""
 
-    class ByName(RenamedByGenerator):
-        model_config = ConfigDict(populate_by_name=True)
+    class SecondName(JWTClaims):
+        exp: JWTDatetimeInt = Field(
+            validation_alias=AliasChoices("exp", "expires"), serialization_alias="exp"
+        )
 
-    for model in (TwoNames, ByName):
-        assert read(forge({"exp": NOW + DAY}), model).exp is not None
+    for claims in ({"exp": NOW - DAY, "expires": NOW + DAY}, {"expires": NOW - DAY}):
         with pytest.raises(TokenExpiredError):
-            read(forge({"exp": NOW - DAY}), model)
+            read(forge(claims), SecondName)
+    claims = read(forge({"expires": NOW + DAY}), SecondName)
+    assert inspect(encode(claims, SECRET_KEY, "HS256")).payload == {"exp": NOW + DAY}
+
+
+def test_checked_claim_that_is_not_a_field_any_more():
+    class Constant(JWTClaims):
+        exp: ClassVar[Any] = None  # type: ignore[misc]
+
+    with pytest.raises(TypeError, match="does not read and write 'exp'"):
+        read(forge({"exp": NOW - DAY}), Constant)
+
+
+def test_model_inside_another_one_is_checked_too():
+    class Outside(JWTClaims):
+        inside: JWTClaims
+
+    class RenamesInside(JWTClaims):
+        inside: Renamed
+
+    class ForgetsInside(JWTClaims):
+        inside: list[UncheckedExpiration]
+
+    past = {"sub": "me", "exp": NOW - DAY}
+    with pytest.raises(TokenExpiredError):
+        read(forge({"inside": past}), Outside)
+    with pytest.raises(TypeError, match="Renamed does not read and write 'nbf'"):
+        read(forge({"inside": {}}), RenamesInside)
+    with pytest.raises(TypeError, match="UncheckedExpiration has 'exp'"):
+        read(forge({"inside": [past]}), ForgetsInside)
+
+
+def test_model_with_its_own_init():
+    """pydantic calls it without the context, so the settings of the caller would be lost."""
+
+    class OwnInit(JWTClaims):
+        def __init__(self, **claims: Any):
+            super().__init__(**claims)
+
+    for use in (
+        lambda: OwnInit(sub="me"),
+        lambda: read(forge({"sub": "me"}), OwnInit),
+        lambda: encode({"sub": "me"}, SECRET_KEY, "HS256", validation=OwnInit),
+    ):
+        with pytest.raises(TypeError, match="OwnInit has its own __init__"):
+            use()
+
+
+@pytest.mark.parametrize("claim", ["exp", "nbf", "iat"])
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        datetime,
+        datetime | None,
+        AwareDatetime,
+        Annotated[datetime, Field(description="A date")] | None,
+        Annotated[datetime | None, Field(description="A date")],
+        PastDatetime | FutureDatetime,
+    ],
+)
+def test_date_that_pydantic_reads_in_its_own_way(claim: str, annotation: Any):
+    """It would be written as a text, and a large number would be read as milliseconds."""
+    model: Any = type(
+        "Claims", (JWTClaims,), {"__annotations__": {claim: annotation}, claim: None}
+    )
+    with pytest.raises(TypeError, match=f"must declare '{claim}' as a JWTDatetimeInt"):
+        read(forge({claim: NOW}), model)
+
+
+def test_date_with_more_conditions():
+    class Described(JWTClaims):
+        iat: Annotated[JWTDatetimeInt, Field(description="A date")]
+        nbf: Annotated[JWTDatetimeFloat | None, Field(description="A date")] = None
+        exp: JWTDatetimeFloat
+        seen: datetime | None = None  # not a date that is checked
+
+    claims = {"iat": NOW, "nbf": NOW, "exp": NOW + DAY, "seen": "2026-01-02T00:00:00Z"}
+    assert read(forge(claims), Described).to_dict()["exp"] == NOW + DAY
 
 
 def test_headers_model_that_renames_a_checked_header():
     class Header(JOSEHeader):
         crit: list[str] | None = Field(None, alias="critical")
 
-    with pytest.raises(TypeError, match="does not read 'crit'"):
+    with pytest.raises(TypeError, match="does not read and write 'crit'"):
         read(forge({}), headers_validation=Header)
 
 
@@ -435,21 +548,36 @@ def test_text_of_the_error_is_short():
         with pytest.raises(InvalidHeadersError) as caught:
             read(forge({}, headers))
         assert len(str(caught.value)) < 2000
-    with pytest.raises(HeadersValidationError, match="and 5990 other errors") as caught:
+
+
+def test_long_list_of_wrong_items():
+    """Headers are read before the signature is verified: one error is enough."""
+    many = b",".join([b"1"] * 6000)
+    with pytest.raises(HeadersValidationError) as caught:
         read(forge({}, b'{"alg":"HS256","crit":[%s]}' % many))
-    assert len(caught.value.validation_errors) == 6000
+    assert len(caught.value.validation_errors) == 1
+    with pytest.raises(ClaimsValidationError) as audience:
+        read(forge(b'{"aud":[%s]}' % many))
+    assert len(audience.value.validation_errors) == 2  # neither a text nor a list of them
+
+    class Numbers(JWTClaims):
+        numbers: list[str]
+
+    with pytest.raises(ClaimsValidationError, match="and 5990 other errors") as own:
+        read(forge(b'{"numbers":[%s]}' % many), Numbers)
+    assert len(own.value.validation_errors) == 6000
 
 
-class Cat(BaseModel):
-    kind: Literal["cat"]
+class Email(BaseModel):
+    kind: Literal["email"]
 
 
-class Dog(BaseModel):
-    kind: Literal["dog"]
+class Phone(BaseModel):
+    kind: Literal["phone"]
 
 
-class Owner(JWTClaims):
-    pet: Annotated[Cat | Dog, Field(discriminator="kind")]
+class Contact(JWTClaims):
+    contact: Annotated[Email | Phone, Field(discriminator="kind")]
 
 
 class Homepage(JWTClaims):
@@ -459,7 +587,7 @@ class Homepage(JWTClaims):
 def test_errors_and_warnings_do_not_show_the_value():
     secret = "alice@example.com"
     for payload, model in (
-        ({"pet": {"kind": secret}}, Owner),
+        ({"contact": {"kind": secret}}, Contact),
         ({"page": secret}, Homepage),
     ):
         with pytest.raises(ClaimsValidationError) as caught:
@@ -627,7 +755,7 @@ def test_computed_field_is_not_taken_from_a_token():
         encode(renewed, SECRET_KEY, "HS256"),
         encode(renewed, SECRET_KEY, "HS256", validation=Validation.DISABLE),
     ):
-        assert read_names_written(token) == ["Tenant", "sub", "tenant"]
+        assert read_names_written(token) == ["Tenant", "sub"]
         assert inspect(token).payload["Tenant"] == "tenant of you"
 
 
@@ -637,26 +765,81 @@ def test_computed_field_of_a_model_inside_another_one():
     assert inspect(token).payload["inside"] == {"sub": "me", "Tenant": "tenant of me"}
 
 
-def test_value_of_a_field_is_not_hidden_by_another_claim():
-    """The model reads its tenant in 'tid': another claim is named as the field."""
-    payload = {"tid": "acme", "tenant": "other"}
-    claims = read(forge(payload), ReadsTid)
-    assert claims.tenant == "acme"
-    assert claims.to_dict() == {"tenant": "acme"}
-    token = encode(claims, SECRET_KEY, "HS256")
-    assert read_names_written(token) == ["tenant"]
-    assert inspect(token).payload == {"tenant": "acme"}
+@pytest.mark.parametrize("model", [Tenant, ReadsTid])
+def test_claim_that_is_named_as_a_field(model: Any):
+    """These models read their tenant in 'tid'. Another claim of the token is named as the
+    field: it must not pass for the tenant, which was validated."""
+    for payload, tenant in (
+        ({"tid": "acme", "tenant": "other"}, {"tenant": "acme"}),
+        ({"tenant": "other"}, {}),
+    ):
 
-    # with the same name for reading and writing, both claims are kept
-    claims = read(forge(payload), Tenant)
-    assert claims.to_dict() == {"tenant": "acme"}
-    claims.revalidate()
-    assert inspect(encode(claims, SECRET_KEY, "HS256")).payload == payload
+        class Outside(JWTClaims):
+            inside: model
 
-    # nothing is hidden by a field without a value
-    claims = read(forge({"tenant": "other"}), ReadsTid)
-    assert claims.tenant is None
-    assert inspect(encode(claims, SECRET_KEY, "HS256")).payload == {"tenant": "other"}
+        claims = read(forge(payload), model)
+        assert claims.tenant == tenant.get("tenant")
+        assert claims.to_dict() == tenant
+        assert claims.model_extra == {}
+        written = {model.model_fields["tenant"].serialization_alias or "tenant": "acme"}
+        for validation in (Validation.DEFAULT, Validation.DISABLE):
+            token = encode(claims, SECRET_KEY, "HS256", validation=validation)
+            assert inspect(token).payload == (written if tenant else {})
+        claims.revalidate()
+
+        # also in a model inside another one
+        claims = read(forge({"inside": payload}), Outside)
+        assert claims.to_dict() == {"inside": tenant}
+        assert claims.model_dump(exclude_none=True) == {"inside": tenant}
+        assert inspect(encode(claims, SECRET_KEY, "HS256")).payload == {
+            "inside": written if tenant else {}
+        }
+
+
+class Exchanged(BaseModel):
+    """The name of a field is the name in a token of the other one."""
+
+    a: str = Field(alias="b")
+    b: str = Field(alias="a")
+
+
+class Cat(BaseModel):
+    kind: Literal["cat"] = Field(alias="type")
+
+
+class Dog(BaseModel):
+    kind: Literal["dog"] = Field(alias="type")
+    tenant: str = Field(validation_alias="tid", serialization_alias="tenant_id")
+
+
+class ManyInside(JWTClaims):
+    exchanged: Exchanged
+    several: list[Exchanged] = Field(alias="list")
+    pet: Annotated[Cat | Dog, Field(discriminator="kind")]
+
+
+def test_models_inside_keep_their_names():
+    names = {"a": "A", "b": "B"}
+    claims = {"exchanged": names, "list": [names, names]}
+    token = forge({**claims, "pet": {"type": "dog", "tid": "acme"}})
+    decoded = read(token, ManyInside)
+    assert (decoded.exchanged.a, decoded.exchanged.b) == ("B", "A")
+    decoded.revalidate()
+    for validation in (Validation.DEFAULT, Validation.DISABLE):
+        token = encode(decoded, SECRET_KEY, "HS256", validation=validation)
+        assert inspect(token).payload == {
+            **claims,
+            "pet": {"type": "dog", "tenant_id": "acme"},
+        }
+
+
+def test_to_dict_always_uses_the_names_of_the_fields():
+    class ByAlias(JWTClaims):
+        model_config = ConfigDict(serialize_by_alias=True)
+
+        tenant: str = Field(alias="tid")
+
+    assert ByAlias(tid="acme").to_dict() == {"tenant": "acme"}
 
 
 def test_two_fields_that_exchange_their_names():

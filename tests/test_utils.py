@@ -2,11 +2,11 @@ import binascii
 from datetime import UTC, datetime
 
 import pytest
-from superjwt.key_formats import is_pem_format, is_ssh_key
+
 from superjwt.utils import (
     as_bytes,
-    delta_datetime_timestamp,
     pydantic_validation_errors_to_str,
+    seconds_between,
     trim_str,
     urlsafe_b64decode,
     urlsafe_b64encode,
@@ -159,105 +159,33 @@ def test_pydantic_validation_errors_to_str():
     assert "wrong type" in lines[1]
 
 
-def test_is_pem_format():
-    # Valid PEM
-    pem = (
-        b"-----BEGIN PUBLIC KEY-----\n"
-        b"MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n"
-        b"-----END PUBLIC KEY-----"
-    )
-    assert is_pem_format(pem) is True
-
-    # Invalid PEM
-    assert is_pem_format(b"not a pem") is False
-
-    # Wrong header
-    pem_wrong = (
-        b"-----BEGIN WRONG-----\n"
-        b"MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n"
-        b"-----END WRONG-----"
-    )
-    assert is_pem_format(pem_wrong) is False
-
-
-PEM_SAMPLE = (
-    b"-----BEGIN PUBLIC KEY-----\n"
-    b"MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n"
-    b"-----END PUBLIC KEY-----\n"
-)
-
-
-@pytest.mark.parametrize(
-    "pem",
-    [
-        pytest.param(PEM_SAMPLE.replace(b"-----END", b"\t-----END"), id="tab-before-end"),
-        pytest.param(PEM_SAMPLE.replace(b"\n", b"\r"), id="cr-only"),
-        pytest.param(PEM_SAMPLE.replace(b"\n", b""), id="single-line"),
-        pytest.param(PEM_SAMPLE.replace(b"\n", b"\r\n"), id="crlf"),
-        pytest.param(b"  " + PEM_SAMPLE.replace(b"\n", b"\n  "), id="indented"),
-        pytest.param(b"-----BEGIN PUBLIC KEY-----" + PEM_SAMPLE, id="later-pem-block"),
-        pytest.param(b"-----END CERTIFICATE" + PEM_SAMPLE, id="overlapping-end-marker"),
-    ],
-)
-def test_is_pem_format_detects_loader_accepted_variants(pem: bytes):
-    """Regression GHSA-ffc3-869f-jxw9: PEM variants accepted by cryptography must be detected."""
-    assert is_pem_format(pem) is True
-
-
-@pytest.mark.parametrize(
-    "key",
-    [
-        pytest.param(b"-----BEGIN PUBLIC KEY-----" * 10000, id="repeated-begin-only"),
-        pytest.param(
-            b"-----END PUBLIC KEY----------BEGIN PUBLIC KEY-----", id="end-before-begin"
-        ),
-        pytest.param(
-            b"-----BEGIN PUBLIC KEY-----\nabc\n-----END PRIVATE KEY-----",
-            id="mismatched-labels",
-        ),
-    ],
-)
-def test_is_pem_format_rejects_incomplete_markers(key: bytes):
-    """Test that incomplete or mismatched PEM markers are not detected as PEM."""
-    assert is_pem_format(key) is False
-
-
-def test_is_ssh_key():
-    # Valid SSH keys
-    assert is_ssh_key(b"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...") is True
-    assert is_ssh_key(b"ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAA...") is True
-
-    # Invalid SSH key
-    assert is_ssh_key(b"not-ssh-key") is False
-
-
-def test_delta_datetime_timestamp():
-    """Test delta_datetime_timestamp with various input types."""
+def test_seconds_between():
+    """Test seconds_between with various input types."""
     # Test with datetime objects
     dt1 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
     dt2 = datetime(2026, 1, 1, 12, 0, 10, tzinfo=UTC)
-    assert delta_datetime_timestamp(dt2, dt1) == 10.0
-    assert delta_datetime_timestamp(dt1, dt2) == -10.0
+    assert seconds_between(dt2, dt1) == 10.0
+    assert seconds_between(dt1, dt2) == -10.0
 
     # Test with timestamps (floats)
     ts1 = 1000.0
     ts2 = 1010.5
-    assert delta_datetime_timestamp(ts2, ts1) == 10.5
-    assert delta_datetime_timestamp(ts1, ts2) == -10.5
+    assert seconds_between(ts2, ts1) == 10.5
+    assert seconds_between(ts1, ts2) == -10.5
 
     # Test with timestamps (ints)
     ts1_int = 1000
     ts2_int = 1010
-    assert delta_datetime_timestamp(ts2_int, ts1_int) == 10.0
-    assert delta_datetime_timestamp(ts1_int, ts2_int) == -10.0
+    assert seconds_between(ts2_int, ts1_int) == 10.0
+    assert seconds_between(ts1_int, ts2_int) == -10.0
 
     # Test with mixed types (datetime and timestamp)
     dt = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
     ts = dt.timestamp() + 5.5
-    assert delta_datetime_timestamp(ts, dt) == 5.5
-    assert delta_datetime_timestamp(dt, ts) == -5.5
+    assert seconds_between(ts, dt) == 5.5
+    assert seconds_between(dt, ts) == -5.5
 
     # Test zero difference
     dt_same = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
-    assert delta_datetime_timestamp(dt1, dt_same) == 0.0
-    assert delta_datetime_timestamp(1000.0, 1000) == 0.0
+    assert seconds_between(dt1, dt_same) == 0.0
+    assert seconds_between(1000.0, 1000) == 0.0

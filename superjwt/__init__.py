@@ -1,19 +1,25 @@
+"""JSON Web Tokens (JWT), with claims validated by Pydantic.
+
+The public API is what this module and superjwt.exceptions export. The other modules are
+internal, and can change in any release.
+"""
+
 from superjwt._version import __version__
+from superjwt.algorithms import Alg
 from superjwt.jwk import export_jwk, import_jwk, jwk_thumbprint
-from superjwt.jws import JWSToken
+from superjwt.jws import JWSToken, set_max_token_bytes
 from superjwt.jwt import decode, decode_with_key_set, encode, inspect
-from superjwt.keys import ECKey, OctKey, OKPKey, RSAKey
+from superjwt.keys import ECKey, Key, OctKey, OKPKey, RSAKey
 from superjwt.keyset import KeySet, SkippedKey
-from superjwt.shared import Alg, set_max_token_bytes
-from superjwt.validations import (
+from superjwt.models import (
     JOSEHeader,
     JWTBaseModel,
     JWTClaims,
     JWTDatetimeFloat,
     JWTDatetimeInt,
-    Validation,
-    ValidationConfig,
+    Operation,
 )
+from superjwt.validations import Validation, ValidationConfig
 
 
 __all__ = [
@@ -25,9 +31,11 @@ __all__ = [
     "JWTClaims",
     "JWTDatetimeFloat",
     "JWTDatetimeInt",
+    "Key",
     "KeySet",
     "OKPKey",
     "OctKey",
+    "Operation",
     "RSAKey",
     "SkippedKey",
     "Validation",

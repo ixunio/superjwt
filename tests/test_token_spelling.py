@@ -7,6 +7,7 @@ from the first one, so an application revokes tokens by their 'jti' claim, not b
 import string
 
 import pytest
+
 from superjwt import Alg, decode, encode, inspect
 from superjwt.exceptions import InvalidTokenError
 from superjwt.utils import urlsafe_b64decode, urlsafe_b64encode

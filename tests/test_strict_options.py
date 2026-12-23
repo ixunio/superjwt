@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
+
 from superjwt import (
     Alg,
     JWTClaims,
@@ -23,7 +24,7 @@ from superjwt.exceptions import (
     TokenExpiredError,
     TokenNotYetValidError,
 )
-from superjwt.shared import get_max_token_bytes
+from superjwt.jws import get_max_token_bytes
 
 from .tokens import NOW, SECRET_KEY, forge
 
@@ -62,10 +63,10 @@ def test_option_that_cannot_be_understood(options: dict[str, Any]):
 @pytest.mark.parametrize("leeway", [math.inf, -math.inf, math.nan, -1, -0.001])
 def test_leeway_out_of_range(leeway: float):
     """With an infinite leeway, no token would ever expire."""
-    with pytest.raises(ValueError, match="Leeway must be a non-negative float"):
+    with pytest.raises(ValueError, match="Leeway must be a finite number"):
         ValidationConfig(leeway=leeway)
     claims = JWTClaims()
-    with pytest.raises(ValueError, match="Leeway must be a non-negative float"):
+    with pytest.raises(ValueError, match="Leeway must be a finite number"):
         claims.set_leeway(leeway)
     assert claims._get_time_settings().leeway == 5.0
 

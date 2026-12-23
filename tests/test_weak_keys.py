@@ -7,15 +7,36 @@ import warnings
 import pytest
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ed448, ed25519, padding, rsa
-from superjwt import Alg, ECKey, OctKey, OKPKey, RSAKey, decode, encode
-from superjwt.exceptions import InvalidKeyError, KeyLengthSecurityWarning
+
+from superjwt import (
+    Alg,
+    ECKey,
+    OctKey,
+    OKPKey,
+    RSAKey,
+    decode,
+    encode,
+    import_jwk,
+)
+from superjwt.exceptions import (
+    InvalidKeyError,
+    KeyLengthSecurityWarning,
+    SignatureVerificationError,
+)
 from superjwt.utils import urlsafe_b64encode
+
+from .tokens import forge
 
 
 RSA_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 MODULUS = RSA_KEY.public_key().public_numbers().n
 P448 = 2**448 - 2**224 - 1
 HMAC_SIZES = [("HS256", 32), ("HS384", 48), ("HS512", 64)]
+
+
+def import_key_as_jwk(secret: bytes, allow_weak: bool) -> OctKey:
+    jwk = {"kty": "oct", "k": urlsafe_b64encode(secret).decode()}
+    return import_jwk(jwk, allow_weak=allow_weak)
 
 
 def der(tag: int, content: bytes) -> bytes:
@@ -150,6 +171,21 @@ class TestRSA:
         # the padding and the hash do not fit in 1024 bits
         with pytest.raises(InvalidKeyError, match="too small for PS512"):
             encode({"sub": "me"}, key, Alg.PS512)
+        with pytest.raises(SignatureVerificationError):
+            decode(forge({}, {"alg": "PS512"}), public, Alg.PS512)
+
+    def test_tiny_key_that_cannot_hold_the_hash(self):
+        pem = rsa_public_pem(MODULUS >> 1536 | 1, 65537)  # 512 bits
+        with pytest.warns(KeyLengthSecurityWarning, match="512 bits"):
+            key = RSAKey.import_public_key(pem, allow_weak=True)
+        with pytest.raises(InvalidKeyError, match="too small for PS512"):
+            decode(forge({}, {"alg": "PS512"}), key, Alg.PS512)
+
+    def test_generating_a_small_key_is_refused(self):
+        for generate in (RSAKey.generate, Alg.RS256.get_instance().generate_key):
+            with pytest.raises(InvalidKeyError, match="2048 bits or more"):
+                generate(1024)
+        assert RSAKey.generate()._get_public_key_obj().key_size == 2048
 
     @pytest.mark.parametrize("allow_weak", [False, True])
     @pytest.mark.parametrize(
@@ -259,6 +295,20 @@ class TestSmallOrder:
 
 
 class TestImport:
+    @pytest.mark.parametrize("allow_weak", ["false", "", 1, 0, None])
+    def test_allow_weak_must_be_a_bool(self, allow_weak):
+        """A text read from the environment is true, whatever it says."""
+        for load in (OctKey.import_key, OctKey.import_signing_key, import_key_as_jwk):
+            with pytest.raises(TypeError, match="allow_weak must be a bool"):
+                load(b"x" * 40, allow_weak=allow_weak)
+
+    @pytest.mark.parametrize("cls", [OctKey, RSAKey, ECKey, OKPKey])
+    @pytest.mark.parametrize("value", [1, ["a"], bytearray(b"x" * 32), object()])
+    def test_key_of_another_type(self, cls, value):
+        for load in (cls.import_key, cls.import_signing_key, cls.import_verifying_key):
+            with pytest.raises(TypeError, match="Key must be bytes or str, not"):
+                load(value)
+
     @pytest.mark.parametrize("cls", [OctKey, RSAKey, ECKey, OKPKey])
     @pytest.mark.parametrize("value", [b"", ""])
     def test_empty_key(self, cls, value):

@@ -4,7 +4,23 @@ from typing import Any
 
 import pytest
 from pydantic import Field, ValidationError
-from superjwt import decode, encode, inspect
+
+from superjwt import (
+    Alg,
+    ECKey,
+    JOSEHeader,
+    JWTBaseModel,
+    JWTClaims,
+    JWTDatetimeFloat,
+    OctKey,
+    OKPKey,
+    RSAKey,
+    Validation,
+    ValidationConfig,
+    decode,
+    encode,
+    inspect,
+)
 from superjwt.exceptions import (
     AlgorithmMismatchError,
     ClaimsValidationError,
@@ -17,23 +33,12 @@ from superjwt.exceptions import (
     TokenExpiredError,
     TokenNotYetValidError,
 )
-from superjwt.keys import ECKey, OctKey, OKPKey, RSAKey
-from superjwt.shared import Alg
 from superjwt.utils import urlsafe_b64encode
-from superjwt.validations import (
-    JOSEHeader,
-    JWTBaseModel,
-    JWTClaims,
-    JWTDatetimeFloat,
-    Validation,
-    ValidationConfig,
-)
 
 from .conftest import JWTCustomClaims, check_claims_instance
 
 
 def test_encode_decode_default_claims(secret_key):
-    # Test with string for backward compatibility
     compact = encode(None, secret_key, "HS256")
     decoded_claims_pydantic = decode(compact, secret_key, "HS256")
 
@@ -127,50 +132,6 @@ def test_encode_decode_dict_claims(claims_dict, secret_key):
     # won't be any type conversion here, nor validation
     assert decoded_claims_dict["user_id"] == claims_dict["user_id"]
     assert decoded_claims_dict.get("optional_id") is None
-
-
-# def test_encode_decode_dict_custom_datetime_claim(secret_key):
-#     # custom datetime claim from dict cannot be validated without pydantic
-#     # it MUST be serializable
-#     # it SHOULD be an int timestamp
-#     custom_dt_unserializable = {
-#         "custom_date": datetime.strptime(
-#             "2042-04-02T00:42:42.123456+0000", "%Y-%m-%dT%H:%M:%S.%f%z"
-#         ),
-#     }
-#     custom_dt_serializable_str = {"custom_date": "2042-04-02T:00:42:42.123456+0000"}
-#     custom_dt_correct = {
-#         "custom_date": int(
-#             datetime.strptime(
-#                 "2042-04-02T00:42:42.123456+0000", "%Y-%m-%dT%H:%M:%S.%f%z"
-#             ).timestamp()
-#         ),
-#     }
-
-#     # cannot encode datetime in custom claims
-#     with pytest.raises(ClaimsValidationError):
-#         encode({"custom_date": custom_dt_unserializable}, secret_key, Alg.HS256)
-
-#     # cannot encode datetime in nested custom claims (recursive check)
-#     nested_dt = {"nested": {"deep": datetime.now(UTC)}}
-#     with pytest.raises(ClaimsValidationError):
-#         encode({"custom_nested": nested_dt}, secret_key, Alg.HS256)
-
-#     # cannot encode datetime in list within custom claims
-#     list_with_dt = [datetime.now(UTC), "other"]
-#     with pytest.raises(ClaimsValidationError):
-#         encode({"custom_list": list_with_dt}, secret_key, Alg.HS256)
-
-#     # can encode serializable datetime string, this will not be serialized as a timestamp
-#     # unlike the standard datetime claims (iat, nbf, exp)
-#     compact = encode({"custom_date": custom_dt_serializable_str}, secret_key, Alg.HS256)
-#     decoded = decode(compact, secret_key, Alg.HS256).to_dict()
-#     assert decoded["custom_date"] == custom_dt_serializable_str
-
-#     # can encode integer timestamp
-#     compact = encode({"custom_date": custom_dt_correct}, secret_key, Alg.HS256)
-#     decoded = decode(compact, secret_key, Alg.HS256).to_dict()
-#     assert decoded["custom_date"] == custom_dt_correct
 
 
 def test_add_iat_add_exp(secret_key):
@@ -458,52 +419,20 @@ def test_claims_type_error(secret_key: str):
 
 
 def test_unsafe_inspect(claims_fixed_dt, secret_key: str):
-    forged_claims = claims_fixed_dt.model_copy()
-    forged_claims.sub = "someone-else"
-
-    # original valid token
-    compact = (
-        b"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
-        b"."
-        b"eyJpc3MiOiJteWFwcCIsInN1YiI6InNvbWVvbmUiLCJpYXQiOjE4OTkxMjM0NTYsImV4cCI6MTg5OTEyNTI1NiwidXNlcl9pZCI6IjEyMyJ9"
-        b"."
-        b"7J8anGc2Ytg-vyaTVN0ln2IjouLupxgHXiIEwxTO-oE"
-    )
-
-    # forged token with sub = "someone-else"
-    forged_compact = (
-        b"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
-        b"."
-        b"eyJpc3MiOiJteWFwcCIsInN1YiI6InNvbWVvbmUtZWxzZSIsImlhdCI6MTg5OTEyMzQ1NiwiZXhwIjoxODk5MTI1MjU2LCJ1c2VyX2lkIjoiMTIzIn0"
-        b"."
-        b"7J8anGc2Ytg-vyaTVN0ln2IjouLupxgHXiIEwxTO-oE"
-    )
-
     compact = encode(claims_fixed_dt, secret_key, Alg.HS256)
-    assert compact.rsplit(b".", 1)[0] == compact.rsplit(b".", 1)[0]
+    headers, _, signature = compact.split(b".")
+    assert decode(compact, secret_key, Alg.HS256).sub == claims_fixed_dt.sub
 
-    decoded_claims = decode(compact, secret_key, Alg.HS256).to_dict()
-    assert decoded_claims["sub"] == claims_fixed_dt.sub
-
-    # check the JWT was tampered with
+    # another payload with the same signature
+    forged_claims = {**claims_fixed_dt.to_dict(), "sub": "someone-else"}
+    forged_payload = urlsafe_b64encode(json.dumps(forged_claims).encode())
+    forged_compact = b".".join((headers, forged_payload, signature))
     with pytest.raises(SignatureVerificationError):
         decode(forged_compact, secret_key, Alg.HS256)
 
-    # decode with no signature verification
-    unsafe_token = inspect(forged_compact)
-    assert unsafe_token.payload["sub"] == forged_claims.sub
-    unsafe_token = inspect(forged_compact)
-    assert unsafe_token.payload["sub"] == forged_claims.sub
-
-    # detached mode
-    detached_compact = (
-        b"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
-        b"."
-        b"."
-        b"7J8anGc2Ytg-vyaTVN0ln2IjouLupxgHXiIEwxTO-oE"
-    )
-    unsafe_token_detached = inspect(detached_compact)
-    assert unsafe_token_detached.payload == {}
+    # inspect() does not verify it
+    assert inspect(forged_compact).payload == forged_claims
+    assert inspect(headers + b".." + signature).payload == {}
 
 
 def test_detached_payload(claims_fixed_dt, secret_key):
@@ -561,8 +490,6 @@ def test_payload_model_claims_consistency_with_timestamp_fields(secret_key):
     assert isinstance(decoded2.exp, datetime)
 
 
-#
-#
 def test_expired_token(secret_key: str):
     claims = JWTClaims.model_construct(exp=datetime.now(UTC) - timedelta(days=1))
     compact = encode(claims, secret_key, Alg.HS256, validation=Validation.DISABLE)
@@ -659,8 +586,6 @@ def test_exp_nbf_validation_in_jwt_workflow(secret_key: str):
         decode(compact_not_yet, secret_key, Alg.HS256, validation=JWTClaims)
 
 
-#
-#
 def test_custom_headers_validation(secret_key: str):
     # test with a wrong object type for headers_validation
     with pytest.raises(TypeError):
@@ -919,7 +844,7 @@ def test_detached_payload_conflict(secret_key: str):
     """Test InvalidTokenError when decoding a token with payload in detached mode."""
     normal_token = encode({"sub": "test", "user_id": "123"}, secret_key, Alg.HS256)
 
-    with pytest.raises(InvalidTokenError, match="Detached payload conflict"):
+    with pytest.raises(InvalidTokenError, match="already has a payload"):
         decode(
             normal_token,
             secret_key,

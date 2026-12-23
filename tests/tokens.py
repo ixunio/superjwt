@@ -6,8 +6,7 @@ import json
 import time
 from typing import Any
 
-from superjwt import Alg, Validation, decode
-from superjwt.keys import Key
+from superjwt import Alg, Key, Validation, decode
 from superjwt.utils import urlsafe_b64encode
 
 

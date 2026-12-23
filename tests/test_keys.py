@@ -4,10 +4,10 @@ import pytest
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
-from superjwt import Alg, encode
+
+from superjwt import Alg, ECKey, OctKey, OKPKey, RSAKey, encode
 from superjwt.algorithms import ECDSAAlgorithm, HMACAlgorithm
 from superjwt.exceptions import InvalidKeyError, SuperJWTError
-from superjwt.keys import ECKey, OctKey, OKPKey, RSAKey
 
 
 # PEM reformattings accepted by the cryptography loader (GHSA-ffc3-869f-jxw9)
@@ -61,7 +61,7 @@ MIIEpAIBAAKCAQEA4Z9v...
 -----END RSA PRIVATE KEY-----"""
         with pytest.raises(
             InvalidKeyError,
-            match=r"asymmetric key or x509 certificate.*should not be used as an HMAC secret",
+            match=r"asymmetric key or x509 certificate.*must not be used as an HMAC secret",
         ):
             OctKey.import_key(pem_key)
 
@@ -78,13 +78,9 @@ MIIEpAIBAAKCAQEA4Z9v...
         # precondition: cryptography still loads the mutated PEM
         serialization.load_pem_public_key(mutated_pem)
 
-        with pytest.raises(
-            InvalidKeyError, match=r"should not be used as an HMAC secret"
-        ):
+        with pytest.raises(InvalidKeyError, match=r"must not be used as an HMAC secret"):
             OctKey.import_key(mutated_pem)
-        with pytest.raises(
-            InvalidKeyError, match=r"should not be used as an HMAC secret"
-        ):
+        with pytest.raises(InvalidKeyError, match=r"must not be used as an HMAC secret"):
             encode({"sub": "admin"}, mutated_pem, Alg.HS256)
 
     def test_oct_key_rejects_ssh_key(self):
@@ -92,7 +88,7 @@ MIIEpAIBAAKCAQEA4Z9v...
         ssh_key = b"ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC..."
         with pytest.raises(
             InvalidKeyError,
-            match=r"asymmetric key or x509 certificate.*should not be used as an HMAC secret",
+            match=r"asymmetric key or x509 certificate.*must not be used as an HMAC secret",
         ):
             OctKey.import_key(ssh_key)
 
@@ -111,9 +107,7 @@ MIIEpAIBAAKCAQEA4Z9v...
     def test_oct_key_public_key_not_allowed(self):
         """Test that providing a public_key to a symmetric key raises SuperJWTError."""
         secret = b"my-secret-key-at-least-32-bytes-long"
-        with pytest.raises(
-            SuperJWTError, match="Symmetric key should not have a public key component"
-        ):
+        with pytest.raises(SuperJWTError, match="An HMAC secret has no public part"):
             OctKey.import_key(secret, b"some-public-key")
 
     def test_oct_key_generate_default_size(self):
@@ -248,13 +242,13 @@ class TestRSAKey:
     def test_rsa_key_get_private_key(self, rsa_private_key_pkcs1):
         """Test getting the private key object for signing."""
         key = RSAKey.import_key(rsa_private_key_pkcs1)
-        private_key_obj = key._get_private_key()
+        private_key_obj = key._get_private_key_obj()
         assert isinstance(private_key_obj, rsa.RSAPrivateKey)
 
     def test_rsa_key_get_public_key(self, rsa_private_key_pkcs1):
         """Test getting the public key object for verification."""
         key = RSAKey.import_key(rsa_private_key_pkcs1)
-        public_key_obj = key._get_public_key()
+        public_key_obj = key._get_public_key_obj()
         assert isinstance(public_key_obj, rsa.RSAPublicKey)
 
     def test_rsa_key_get_private_key_from_public_only_raises_error(
@@ -262,18 +256,14 @@ class TestRSAKey:
     ):
         """Test that getting private key from public-only key raises error."""
         key = RSAKey.import_key(public_key=rsa_public_key_spki)
-        with pytest.raises(
-            SuperJWTError, match="does not have a private component for signing"
-        ):
-            key._get_private_key()
+        with pytest.raises(SuperJWTError, match="does not have a private part"):
+            key._get_private_key_obj()
 
     def test_rsa_key_get_public_key_without_keys_raises_error(self):
         """Test that calling get_public_key() on an uninitialized key raises error."""
         key = RSAKey()
-        with pytest.raises(
-            SuperJWTError, match="does not have a public component for verification"
-        ):
-            key._get_public_key()
+        with pytest.raises(SuperJWTError, match="does not have a public part"):
+            key._get_public_key_obj()
 
     def test_rsa_key_invalid_pem_format_raises_error(self):
         """Test that invalid PEM format raises error for private key."""
@@ -402,33 +392,6 @@ CORRUPTED_DATA_HERE_NOT_VALID_BASE64!!!
         with pytest.raises(InvalidKeyError, match="Public key must not be empty"):
             RSAKey.import_key(None, b"")
 
-    def test_rsa_key_public_keys_match_returns_true(self, rsa_private_key_pkcs1):
-        """Test that public_keys_match returns True when keys match."""
-        # Load the private key to extract its public key
-        private_key_obj = serialization.load_pem_private_key(
-            rsa_private_key_pkcs1, password=None, backend=default_backend()
-        )
-        public_key_obj = private_key_obj.public_key()
-
-        # Create RSAKey instance and test
-        key = RSAKey()
-        assert isinstance(public_key_obj, rsa.RSAPublicKey)
-        assert key.public_keys_match(public_key_obj, public_key_obj) is True
-
-    def test_rsa_key_public_keys_match_returns_false(
-        self, rsa_2048_key_pair, rsa_2048_key_pair_alt
-    ):
-        """Test that public_keys_match returns False when keys don't match."""
-        # Use two different key pairs from session fixtures
-        public_key_obj1 = rsa_2048_key_pair.public_key_obj
-        public_key_obj2 = rsa_2048_key_pair_alt.public_key_obj
-
-        # Test with mismatched keys
-        key = RSAKey()
-        assert isinstance(public_key_obj1, rsa.RSAPublicKey)
-        assert isinstance(public_key_obj2, rsa.RSAPublicKey)
-        assert key.public_keys_match(public_key_obj1, public_key_obj2) is False
-
     def test_rsa_key_export_private_key_pem(self, rsa_2048_key_pair):
         """Test exporting private key as PEM."""
         key = rsa_2048_key_pair.key_instance_from_private_pem
@@ -507,13 +470,13 @@ class TestECKey:
     def test_ec_key_get_private_key(self, ec_private_key_p256):
         """Test getting the private key object for signing."""
         key = ECKey.import_key(ec_private_key_p256)
-        private_key_obj = key._get_private_key()
+        private_key_obj = key._get_private_key_obj()
         assert isinstance(private_key_obj, ec.EllipticCurvePrivateKey)
 
     def test_ec_key_get_public_key(self, ec_private_key_p256):
         """Test getting the public key object for verification."""
         key = ECKey.import_key(ec_private_key_p256)
-        public_key_obj = key._get_public_key()
+        public_key_obj = key._get_public_key_obj()
         assert isinstance(public_key_obj, ec.EllipticCurvePublicKey)
 
     def test_ec_key_get_private_key_from_public_only_raises_error(
@@ -521,18 +484,14 @@ class TestECKey:
     ):
         """Test that getting private key from public-only key raises error."""
         key = ECKey.import_key(public_key=ec_public_key_p256)
-        with pytest.raises(
-            SuperJWTError, match="does not have a private component for signing"
-        ):
-            key._get_private_key()
+        with pytest.raises(SuperJWTError, match="does not have a private part"):
+            key._get_private_key_obj()
 
     def test_ec_key_get_public_key_without_keys_raises_error(self):
         """Test that calling get_public_key() on an uninitialized key raises error."""
         key = ECKey()
-        with pytest.raises(
-            SuperJWTError, match="does not have a public component for verification"
-        ):
-            key._get_public_key()
+        with pytest.raises(SuperJWTError, match="does not have a public part"):
+            key._get_public_key_obj()
 
     def test_ec_key_invalid_pem_format_raises_error(self):
         """Test that invalid PEM format raises error for private key."""
@@ -657,33 +616,6 @@ CORRUPTED_DATA_HERE_NOT_VALID_BASE64!!!
         with pytest.raises(InvalidKeyError, match="Public key must not be empty"):
             ECKey.import_key(None, b"")
 
-    def test_ec_key_public_keys_match_returns_true(self, ec_private_key_p256):
-        """Test that public_keys_match returns True when keys match."""
-        # Load the private key to extract its public key
-        private_key_obj = serialization.load_pem_private_key(
-            ec_private_key_p256, password=None, backend=default_backend()
-        )
-        public_key_obj = private_key_obj.public_key()
-
-        # Create ECKey instance and test
-        key = ECKey()
-        assert isinstance(public_key_obj, ec.EllipticCurvePublicKey)
-        assert key.public_keys_match(public_key_obj, public_key_obj) is True
-
-    def test_ec_key_public_keys_match_returns_false(
-        self, ec_p256_key_pair, ec_p256_key_pair_alt
-    ):
-        """Test that public_keys_match returns False when keys don't match."""
-        # Use two different key pairs from session fixtures
-        public_key_obj1 = ec_p256_key_pair.public_key_obj
-        public_key_obj2 = ec_p256_key_pair_alt.public_key_obj
-
-        # Test with mismatched keys
-        key = ECKey()
-        assert isinstance(public_key_obj1, ec.EllipticCurvePublicKey)
-        assert isinstance(public_key_obj2, ec.EllipticCurvePublicKey)
-        assert key.public_keys_match(public_key_obj1, public_key_obj2) is False
-
     def test_ec_key_generate_with_invalid_curve_string(self):
         """Test that ECKey.generate() raises error for invalid curve string."""
         with pytest.raises(SuperJWTError, match="Unsupported curve"):
@@ -788,13 +720,13 @@ class TestOKPKey:
     def test_okp_key_get_private_key(self, okp_private_key_ed25519):
         """Test getting the private key object for signing."""
         key = OKPKey.import_key(okp_private_key_ed25519)
-        private_key_obj = key._get_private_key()
+        private_key_obj = key._get_private_key_obj()
         assert isinstance(private_key_obj, ed25519.Ed25519PrivateKey)
 
     def test_okp_key_get_public_key(self, okp_private_key_ed25519):
         """Test getting the public key object for verification."""
         key = OKPKey.import_key(okp_private_key_ed25519)
-        public_key_obj = key._get_public_key()
+        public_key_obj = key._get_public_key_obj()
         assert isinstance(public_key_obj, ed25519.Ed25519PublicKey)
 
     def test_okp_key_get_private_key_from_public_only_raises_error(
@@ -802,18 +734,14 @@ class TestOKPKey:
     ):
         """Test that getting private key from public-only key raises error."""
         key = OKPKey.import_key(public_key=okp_public_key_ed25519)
-        with pytest.raises(
-            SuperJWTError, match="does not have a private component for signing"
-        ):
-            key._get_private_key()
+        with pytest.raises(SuperJWTError, match="does not have a private part"):
+            key._get_private_key_obj()
 
     def test_okp_key_get_public_key_without_keys_raises_error(self):
         """Test that calling get_public_key() on an uninitialized key raises error."""
         key = OKPKey()
-        with pytest.raises(
-            SuperJWTError, match="does not have a public component for verification"
-        ):
-            key._get_public_key()
+        with pytest.raises(SuperJWTError, match="does not have a public part"):
+            key._get_public_key_obj()
 
     def test_okp_key_invalid_pem_format_raises_error(self):
         """Test that invalid PEM format raises error for private key."""
@@ -947,36 +875,6 @@ CORRUPTED_DATA_HERE_NOT_VALID_BASE64!!!
         """Test that empty public_key parameter raises InvalidKeyError."""
         with pytest.raises(InvalidKeyError, match="Public key must not be empty"):
             OKPKey.import_key(None, b"")
-
-    def test_okp_key_public_keys_match_returns_true(self, ed25519_key_pair):
-        """Test that public_keys_match returns True when keys match."""
-        # Use public key from session fixture
-        public_key_obj = ed25519_key_pair.public_key_obj
-
-        # Create OKPKey instance and test
-        key = OKPKey()
-        assert isinstance(
-            public_key_obj, (ed25519.Ed25519PublicKey, ed448.Ed448PublicKey)
-        )
-        assert key.public_keys_match(public_key_obj, public_key_obj) is True
-
-    def test_okp_key_public_keys_match_returns_false(
-        self, ed25519_key_pair, ed25519_key_pair_alt
-    ):
-        """Test that public_keys_match returns False when keys don't match."""
-        # Use two different key pairs from session fixtures
-        public_key_obj1 = ed25519_key_pair.public_key_obj
-        public_key_obj2 = ed25519_key_pair_alt.public_key_obj
-
-        # Test with mismatched keys
-        key = OKPKey()
-        assert isinstance(
-            public_key_obj1, (ed25519.Ed25519PublicKey, ed448.Ed448PublicKey)
-        )
-        assert isinstance(
-            public_key_obj2, (ed25519.Ed25519PublicKey, ed448.Ed448PublicKey)
-        )
-        assert key.public_keys_match(public_key_obj1, public_key_obj2) is False
 
     def test_okp_key_generate_with_invalid_algorithm(self):
         """Test that OKPKey.generate() raises error for invalid algorithm."""
@@ -1208,7 +1106,7 @@ def test_every_fault_of_a_key_is_an_invalid_key_error(ec_p256_key_pair):
         (lambda: Alg.HS512.get_instance().sign(b"", short), "512 bits"),
         (lambda: Alg.ES256.get_instance().sign(b"", public_key), "not have a private"),
         (lambda: public_key.export_private_key_pem(), "not have a private"),
-        (lambda: OctKey.import_key(b"x" * 32, b"x" * 32), "not have a public"),
+        (lambda: OctKey.import_key(b"x" * 32, b"x" * 32), "no public part"),
         (lambda: ECKey.generate("P-1"), "Unsupported curve"),
         (lambda: ECKey.generate(None), "curve must be"),
         (lambda: OKPKey.generate("X25519"), "Unsupported OKP"),

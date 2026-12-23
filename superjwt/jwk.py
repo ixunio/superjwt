@@ -7,7 +7,6 @@ from math import isqrt
 from typing import Any
 
 from cryptography.exceptions import UnsupportedAlgorithm
-from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 
 from superjwt.exceptions import InvalidKeyError
@@ -22,8 +21,8 @@ from superjwt.keys import (
 )
 from superjwt.utils import (
     as_bytes,
+    describe_value,
     parse_json_object,
-    show,
     urlsafe_b64decode,
     urlsafe_b64encode,
 )
@@ -43,7 +42,7 @@ PRIVATE_MEMBERS = frozenset({"k", "d", *RSA_PRIME_MEMBERS, "oth"})
 def import_jwk(
     jwk: Mapping[str, Any] | str | bytes, *, allow_weak: bool = False
 ) -> OctKey | RSAKey | ECKey | OKPKey:
-    """Make a key from a JWK, given as a dict or as its JSON text.
+    """Make a key from a JWK, given as a dict or as its JSON string.
 
     The key has a private part if the JWK has one. It keeps the 'kid', the 'alg' and the
     'key_ops' of the JWK: a key with an 'alg' can only be used with this algorithm.
@@ -55,7 +54,7 @@ def import_jwk(
     if isinstance(jwk, (str, bytes)):
         jwk = read_key_document(jwk, "JWK is not a valid JSON object")
     elif not isinstance(jwk, Mapping):
-        raise InvalidKeyError("JWK must be a dict or a JSON text")
+        raise InvalidKeyError("JWK must be a dict or a JSON string")
 
     if jwk.get("use", "sig") != "sig":
         raise InvalidKeyError("JWK is not for signatures: its 'use' is not 'sig'")
@@ -72,7 +71,9 @@ def import_jwk(
     elif key_type == "OKP":
         key = OKPKey.import_key(*_as_pem(jwk, _read_okp), allow_weak=allow_weak)
     else:
-        raise InvalidKeyError(f"JWK has an unsupported type 'kty': {show(key_type)}")
+        raise InvalidKeyError(
+            f"JWK has an unsupported type 'kty': {describe_value(key_type)}"
+        )
 
     for name in ("kid", "alg", "key_ops"):
         if name in jwk:
@@ -134,7 +135,7 @@ def _decode_member(value: str) -> bytes | None:
 def _read_bytes(jwk: Mapping[str, Any], name: str, size: int | None = None) -> bytes:
     value = jwk.get(name)
     if not isinstance(value, str) or not value:
-        raise InvalidKeyError(f"JWK member '{name}' must be a text that is not empty")
+        raise InvalidKeyError(f"JWK member '{name}' must be a non-empty string")
     data = _decode_member(value)
     if data is None:
         raise InvalidKeyError(f"JWK member '{name}' is not valid Base64url")
@@ -194,7 +195,9 @@ def _read_rsa(
 def _read_curve(jwk: Mapping[str, Any], supported: Mapping[str, Any]) -> Any:
     curve = jwk.get("crv")
     if not isinstance(curve, str) or curve not in supported:
-        raise InvalidKeyError(f"JWK has an unsupported curve 'crv': {show(curve)}")
+        raise InvalidKeyError(
+            f"JWK has an unsupported curve 'crv': {describe_value(curve)}"
+        )
     return supported[curve]
 
 
@@ -222,7 +225,7 @@ def _read_okp(jwk: Mapping[str, Any], is_private: bool) -> Any:
     if not is_private:
         return public_key.from_public_bytes(x)
     loaded_key = private_key.from_private_bytes(_read_bytes(jwk, "d", size))
-    if _raw(loaded_key.public_key()) != x:
+    if loaded_key.public_key().public_bytes_raw() != x:
         raise InvalidKeyError("JWK public key does not match its private key")
     return loaded_key
 
@@ -239,23 +242,17 @@ def _encode_integer(value: int) -> str:
     return _encode(value.to_bytes((value.bit_length() + 7) // 8, "big"))
 
 
-def _raw(public_key: ed25519.Ed25519PublicKey | ed448.Ed448PublicKey) -> bytes:
-    return public_key.public_bytes(
-        serialization.Encoding.Raw, serialization.PublicFormat.Raw
-    )
-
-
 def _public_members(key: Key) -> dict[str, Any]:
     """Return the members that make the key, the only ones used for its thumbprint."""
     if isinstance(key, RSAKey):
-        rsa_numbers = key._get_or_derive_public_key().public_numbers()
+        rsa_numbers = key._get_or_derive_public_key_obj().public_numbers()
         return {
             "kty": "RSA",
             "n": _encode_integer(rsa_numbers.n),
             "e": _encode_integer(rsa_numbers.e),
         }
     if isinstance(key, ECKey):
-        ec_numbers = key._get_or_derive_public_key().public_numbers()
+        ec_numbers = key._get_or_derive_public_key_obj().public_numbers()
         for name, (curve, size) in EC_CURVES.items():
             if curve.name == ec_numbers.curve.name:
                 return {
@@ -269,7 +266,7 @@ def _public_members(key: Key) -> dict[str, Any]:
         return {
             "kty": "OKP",
             "crv": key.curve_name,
-            "x": _encode(_raw(key._get_or_derive_public_key())),
+            "x": _encode(key._get_or_derive_public_key_obj().public_bytes_raw()),
         }
     raise InvalidKeyError("An HMAC secret has no public part")
 
@@ -280,7 +277,7 @@ def _private_members(key: Key) -> dict[str, Any]:
 
     members = _public_members(key)
     if isinstance(key, RSAKey):
-        rsa_numbers = key._get_private_key().private_numbers()
+        rsa_numbers = key._get_private_key_obj().private_numbers()
         members["d"] = _encode_integer(rsa_numbers.d)
         members["p"] = _encode_integer(rsa_numbers.p)
         members["q"] = _encode_integer(rsa_numbers.q)
@@ -288,16 +285,10 @@ def _private_members(key: Key) -> dict[str, Any]:
         members["dq"] = _encode_integer(rsa_numbers.dmq1)
         members["qi"] = _encode_integer(rsa_numbers.iqmp)
     elif isinstance(key, ECKey):
-        ec_numbers = key._get_private_key().private_numbers()
+        ec_numbers = key._get_private_key_obj().private_numbers()
         _, size = EC_CURVES[members["crv"]]
         members["d"] = _encode(ec_numbers.private_value.to_bytes(size, "big"))
     else:
         assert isinstance(key, OKPKey)
-        members["d"] = _encode(
-            key._get_private_key().private_bytes(
-                serialization.Encoding.Raw,
-                serialization.PrivateFormat.Raw,
-                serialization.NoEncryption(),
-            )
-        )
+        members["d"] = _encode(key._get_private_key_obj().private_bytes_raw())
     return members

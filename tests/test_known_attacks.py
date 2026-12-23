@@ -6,6 +6,7 @@ import time
 
 import pytest
 from cryptography.hazmat.primitives import serialization
+
 from superjwt import (
     Alg,
     ECKey,
@@ -191,7 +192,8 @@ def test_other_spelling_of_a_token():
 def test_input_made_to_be_slow():
     """The time must grow with the size of the input, not with its square."""
     start = time.process_time()
-    assert not is_pem_format(b"-----BEGIN PUBLIC KEY-----\nA" * 20_000)
+    assert not is_pem_format(b"-----BEGIN " * 40_000)
+    assert is_pem_format(b"-----BEGIN PUBLIC KEY-----\nA" * 20_000)
     for token in (
         "." * 16_000,
         "a" * 16_000,

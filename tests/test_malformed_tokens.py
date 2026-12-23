@@ -7,6 +7,7 @@ import threading
 from typing import Any
 
 import pytest
+
 from superjwt import Alg, Validation, decode, encode, inspect
 from superjwt.exceptions import (
     AlgorithmMismatchError,
@@ -33,7 +34,7 @@ from .tokens import HEADERS, SECRET_KEY, forge
 )
 def test_lone_surrogate(data: bytes, headers_validation: Any):
     """Python cannot write such a text: not in a response, nor in a log or a database."""
-    with pytest.raises(InvalidHeadersError, match="not a valid JSON") as exc:
+    with pytest.raises(InvalidHeadersError, match="not valid JSON") as exc:
         decode(
             forge(b"{}", data),
             SECRET_KEY,
@@ -41,7 +42,7 @@ def test_lone_surrogate(data: bytes, headers_validation: Any):
             headers_validation=headers_validation,
         )
     str(exc.value).encode("utf-8")
-    with pytest.raises(InvalidPayloadError, match="not a valid JSON"):
+    with pytest.raises(InvalidPayloadError, match="not valid JSON"):
         decode(forge(data), SECRET_KEY, Alg.HS256, validation=headers_validation)
 
 
@@ -96,11 +97,11 @@ def test_text_token_with_a_character_which_is_not_ascii(text: str, segment: int)
 @pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le", "utf-32", "utf-8-sig"])
 def test_json_in_another_encoding_than_utf8(encoding: str):
     data = json.dumps({"alg": "HS256", "sub": "user123"}).encode(encoding)
-    with pytest.raises(InvalidPayloadError, match="not a valid JSON"):
+    with pytest.raises(InvalidPayloadError, match="not valid JSON"):
         decode(forge(data), SECRET_KEY, Alg.HS256)
-    with pytest.raises(InvalidHeadersError, match="not a valid JSON"):
+    with pytest.raises(InvalidHeadersError, match="not valid JSON"):
         decode(forge(b"{}", data), SECRET_KEY, Alg.HS256)
-    with pytest.raises(InvalidPayloadError, match="not a valid JSON"):
+    with pytest.raises(InvalidPayloadError, match="not valid JSON"):
         inspect(forge(data))
 
 
@@ -120,17 +121,17 @@ def test_json_in_another_encoding_than_utf8(encoding: str):
 )
 def test_invalid_json(data: bytes):
     if data:
-        with pytest.raises(InvalidPayloadError, match="not a valid JSON"):
+        with pytest.raises(InvalidPayloadError, match="not valid JSON"):
             decode(forge(data), SECRET_KEY, Alg.HS256)
-    with pytest.raises(InvalidHeadersError, match="not a valid JSON"):
+    with pytest.raises(InvalidHeadersError, match="not valid JSON"):
         decode(forge(b"{}", data), SECRET_KEY, Alg.HS256)
 
 
 @pytest.mark.parametrize("data", [b"[]", b"null", b'"text"', b"1"])
 def test_json_which_is_not_an_object(data: bytes):
-    with pytest.raises(InvalidPayloadError, match="does not result in a mapping"):
+    with pytest.raises(InvalidPayloadError, match="not a JSON object"):
         decode(forge(data), SECRET_KEY, Alg.HS256)
-    with pytest.raises(InvalidHeadersError, match="does not result in a mapping"):
+    with pytest.raises(InvalidHeadersError, match="not a JSON object"):
         decode(forge(b"{}", data), SECRET_KEY, Alg.HS256)
 
 
@@ -178,10 +179,10 @@ def test_json_beyond_the_recursion_limit(monkeypatch: pytest.MonkeyPatch):
 
     compact = forge(b"{}")
     monkeypatch.setattr("superjwt.utils._json_decoder", Decoder())
-    with pytest.raises(InvalidPayloadError, match="not a valid JSON"):
+    with pytest.raises(InvalidPayloadError, match="not valid JSON"):
         inspect(compact)
     monkeypatch.setattr("superjwt.utils._json_unique_names_decoder", Decoder())
-    with pytest.raises(InvalidHeadersError, match="not a valid JSON"):
+    with pytest.raises(InvalidHeadersError, match="not valid JSON"):
         inspect(compact)
 
 

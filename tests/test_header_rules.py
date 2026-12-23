@@ -4,6 +4,7 @@ from typing import Any, Literal
 
 import pytest
 from pydantic import AliasChoices, ConfigDict, Field
+
 from superjwt import (
     Alg,
     JOSEHeader,
@@ -76,7 +77,7 @@ def test_every_validation_checks_the_algorithm():
         for headers in ({"alg": "HS512"}, {"alg": "HS512", "typ": "JWT", "a": 1}):
             with pytest.raises(AlgorithmMismatchError):
                 read(headers, validation)
-    with pytest.raises(TypeError, match="does not read 'alg'"):
+    with pytest.raises(TypeError, match="does not read and write 'alg'"):
         read({"alg": "HS512"}, AnyAlgorithm)
 
 
@@ -175,11 +176,7 @@ def test_critical_header_declared_by_the_model(
         (RegionHeader, {"region": "eu", "z": 1, "crit": ["z"]}, "'z', which is not decl"),
         # the name in the model is not the name in the token
         (AliasHeader, {URL: "eu", "crit": ["region"]}, "missing 'region'"),
-        (
-            AliasHeader,
-            {"region": "eu", "crit": ["region"]},
-            "'region', which is not decl",
-        ),
+        (AliasHeader, {"region": "eu", "crit": ["region"]}, "missing 'region'"),
         # not supported, so refused
         (ChoicesHeader, {"crit": ["zone"]}, "missing 'zone'"),
         (Base64Header, {"b64": False, "crit": ["b64"]}, "'b64', which is not supported"),
@@ -227,5 +224,5 @@ def test_critical_header_is_not_written_unless_declared():
 )
 def test_repeated_header_is_refused(headers: bytes, validation: Any):
     """Another reader of the same token could use the other value."""
-    with pytest.raises(InvalidHeadersError, match="not a valid JSON"):
+    with pytest.raises(InvalidHeadersError, match="not valid JSON"):
         read(headers, validation)
