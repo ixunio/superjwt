@@ -909,10 +909,32 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#security" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security (🔒)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#changes" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changes (♻️)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes (🐛)
       
     </span>
   </a>
@@ -976,7 +998,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixes" class="md-nav__link">
+  <a href="#fixes_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixes (🐛)
@@ -1082,7 +1104,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#fixes_1" class="md-nav__link">
+  <a href="#fixes_2" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixes (🐛)
@@ -1199,7 +1221,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixes_2" class="md-nav__link">
+  <a href="#fixes_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixes (🐛)
@@ -1434,10 +1456,32 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#security" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security (🔒)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#changes" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changes (♻️)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes (🐛)
       
     </span>
   </a>
@@ -1501,7 +1545,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixes" class="md-nav__link">
+  <a href="#fixes_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixes (🐛)
@@ -1607,7 +1651,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#fixes_1" class="md-nav__link">
+  <a href="#fixes_2" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixes (🐛)
@@ -1724,7 +1768,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixes_2" class="md-nav__link">
+  <a href="#fixes_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixes (🐛)
@@ -1793,14 +1837,82 @@
 <p>These changes can ask for a change in your code:</p>
 <ul>
 <li>Python 3.11, <code>cryptography</code> 48.0.1 and <code>pydantic</code> 2.11 are the oldest supported versions</li>
+<li>A key that is too short is refused: an HMAC secret needs 32 bytes for <code>HS256</code>, 48 for <code>HS384</code> and 64 for <code>HS512</code>, and an RSA key 2048 bits. If you cannot replace it yet, import it with <code>allow_weak=True</code></li>
+<li><code>Validation.Flags.DISABLE</code> is now <code>Validation.DISABLE</code>, and <code>None</code> no longer disables the validation</li>
+<li><code>ValidationConfig</code> has no <code>enabled</code> and no <code>forward_pydantic_model</code> option any more: use <code>Validation.DISABLE</code> or <code>model</code></li>
+<li><code>headers_validation</code> takes a model that inherits from <code>JOSEHeader</code>, or a <code>Validation</code>, no longer a <code>ValidationConfig</code></li>
+<li>The time, the leeway and <code>allow_future_iat</code> are not fields named <code>internal__...</code> any more: use <code>ValidationConfig</code>, or <code>spoof_time()</code>, <code>set_leeway()</code> and <code>allow_future_iat()</code> on your claims. Overriding the <code>now</code> property has no effect on the checks</li>
+<li>A model that would not check <code>'exp'</code>, <code>'nbf'</code> or <code>'iat'</code>, or that has two fields with the same name in a token, raises a <code>TypeError</code>: see <a href="https://ixunio.github.io/superjwt/latest/user-guide/#custom-models">Custom Models</a></li>
+<li>An instance of a model is signed as it is, which is the text of <code>to_json()</code>. Its validators still check it, but what they change at that moment is not signed</li>
+<li>The <code>private_key</code> and <code>public_key</code> of a key can only be read. Changing them had no effect on an asymmetric key</li>
+<li>A detached payload is best given as the text that was received. A <code>dict</code> must have the names in the order that was signed</li>
+<li>Import from <code>superjwt</code> and <code>superjwt.exceptions</code> only. The module <code>superjwt.shared</code> is gone, and the other ones are internal</li>
+<li>The text of most errors has changed</li>
 </ul>
 <h3 id="new">New (✨)<a class="headerlink" href="#new" title="Permanent link">&para;</a></h3>
 <ul>
+<li>Several keys, for key rotation or for the keys that an identity provider publishes (JWKS): <code>KeySet</code> and <code>decode_with_key_set()</code></li>
+<li>Keys in JSON (JWK): <code>import_jwk()</code>, <code>export_jwk()</code> and <code>jwk_thumbprint()</code></li>
+<li>A key can have a name, <code>key.kid</code>, which <code>encode()</code> writes in the headers, and be limited to one algorithm with <code>key.alg</code>, or to signing or verifying with <code>key.key_ops</code></li>
+<li><code>decode()</code> is typed: a type checker knows that the claims are an instance of your model</li>
+<li><code>ClaimsValidationError</code> and <code>HeadersValidationError</code> have the details of each fault in <code>validation_errors</code></li>
+<li><code>Key</code> and <code>Operation</code> can be imported from <code>superjwt</code></li>
 <li>Python 3.15 is supported</li>
+</ul>
+<h3 id="security">Security (🔒)<a class="headerlink" href="#security" title="Permanent link">&para;</a></h3>
+<p><em>Tokens</em></p>
+<ul>
+<li>A token could change how it was checked, with claims named <code>internal__now</code>, <code>internal__leeway</code> and <code>internal__allow_future_iat</code></li>
+<li><code>ValidationConfig(leeway=0)</code>, without a model, accepted expired tokens</li>
+<li>The claims of a detached payload were read from what was received, not from what was signed: whoever sent the payload could add some</li>
+<li>An <code>alias_generator</code>, an alias or a computed field in a claims model could hide <code>'exp'</code>, and an expired token was accepted</li>
+<li>A claim of the token could take the place of a field that the model reads under another name, in <code>to_dict()</code> and in a token encoded again</li>
+<li>The model given in <code>headers_validation</code> was ignored for a token with the default headers</li>
+<li>With an infinite leeway or <code>NaN</code>, or with an infinite date, no token ever expired</li>
+<li>A date above 20 billion was read as milliseconds, so a token for the year 5138 was valid since 1973</li>
+<li>The same token could be written in several ways, which defeats a list of revoked tokens: <code>=</code> is refused at the end of its parts</li>
+<li>The signature is verified before anything is read from the payload</li>
+</ul>
+<p><em>Keys</em></p>
+<ul>
+<li><code>OctKey</code> refuses an asymmetric key, which would let anyone sign with the public key, in many more formats: PEM in all its layouts, DER, JWK and OpenSSH, as they are, in Base64 or in UTF-16</li>
+<li>A public key for which anyone can sign is refused: an RSA key with an exponent of 1, or an <code>Ed25519</code> or <code>Ed448</code> key of small order</li>
+<li><code>import_key()</code> ignored a public key that did not match the private key, with <code>derive_public_key=False</code></li>
+</ul>
+<p><em>Errors</em></p>
+<ul>
+<li>The text of an error, and its traceback, no longer show the values of the claims, which can be personal data, or a key</li>
 </ul>
 <h3 id="changes">Changes (♻️)<a class="headerlink" href="#changes" title="Permanent link">&para;</a></h3>
 <ul>
+<li><code>ValidationConfig</code> refuses an option that it does not know, such as <code>audience=</code>, and a value of the wrong type</li>
+<li>The <code>model</code> of a <code>ValidationConfig</code> is always used. <code>encode()</code> ignored it when the claims were an instance of another model</li>
+<li><code>to_json()</code> writes a field under its alias, as <code>encode()</code> does</li>
+<li><code>'nbf'</code> can be earlier than <code>'iat'</code> in a token that is decoded, as RFC 7519 allows</li>
+<li><code>with_expiration()</code> without a duration raises a <code>ValueError</code>, instead of making claims that are already expired</li>
+<li>Every fault of a key raises an <code>InvalidKeyError</code>, and an argument of the wrong type a <code>TypeError</code></li>
+<li><code>OctKey.generate()</code> refuses a size under 32 bytes, and <code>RSAKey.generate()</code> under 2048 bits, its new default</li>
+<li><code>import_key()</code> takes <code>derive_public_key</code> by its name only</li>
+<li><code>set_max_token_bytes()</code> refuses anything else than a positive number of bytes</li>
 <li><code>typing-extensions</code> is no longer a dependency</li>
+</ul>
+<h3 id="fixes">Fixes (🐛)<a class="headerlink" href="#fixes" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Every malformed token raises an <code>InvalidTokenError</code>. Some raised a <code>UnicodeEncodeError</code>, a <code>RecursionError</code>, an <code>AttributeError</code> or a <code>TypeError</code></li>
+<li>Dates in a token must be numbers, not a text or <code>null</code>, and its JSON must be in UTF-8, without <code>NaN</code>, <code>Infinity</code> or lone surrogates</li>
+<li>A header name that is repeated is refused, and so is <code>'crit'</code> when it is null, repeats a name or lists a standard header</li>
+<li>A header listed in <code>'crit'</code> is accepted when your headers model declares it</li>
+<li><code>encode()</code> writes a field under its alias. The claim was lost when a token was decoded, then encoded again</li>
+<li><code>encode()</code> checks the dates as they are written. A model could sign a token that never expires, although its <code>'exp'</code> was accepted</li>
+<li>A claim given by the name of its field, when the model reads its alias, is refused instead of being signed under the wrong name</li>
+<li><code>encode()</code> applied the serializers and the validators of an instance twice</li>
+<li><code>encode()</code> raises an <code>InvalidPayloadError</code> or an <code>InvalidHeadersError</code> for something that JSON does not have. <code>NaN</code> was written as <code>null</code></li>
+<li>A model with a computed field wrote it twice in the token</li>
+<li>A headers model can have a field of a type that JSON does not have, such as a <code>UUID</code></li>
+<li>The time and the leeway given in <code>ValidationConfig</code> are also used for a claims model inside another one</li>
+<li>A detached payload with text that is not ASCII could not be verified</li>
+<li>A PEM key with spaces around it loads with every supported version of <code>cryptography</code></li>
+<li><code>export_public_key_pem()</code> works on a key that only has its private part</li>
 </ul>
 <h2 id="v080-2026-01-29">v0.8.0 (2026-01-29)<a class="headerlink" href="#v080-2026-01-29" title="Permanent link">&para;</a></h2>
 <h3 id="changes_1">Changes (♻️)<a class="headerlink" href="#changes_1" title="Permanent link">&para;</a></h3>
@@ -1818,7 +1930,7 @@
 <li><strong>(breaking)</strong> <img alt="💥" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a5.svg" title=":boom:" />  <code>JWTDatetime</code> is removed, <code>'exp'</code>, <code>'nbf'</code>, <code>'iat'</code> are now typed as <code>JWTDatetimeInt</code> in <code>JWTClaims</code> model and still serialize to <code>int</code>. (<a href="https://github.com/ixunio/superjwt/issues/91">#91</a>)</li>
 <li><strong>(breaking)</strong> <img alt="💥" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a5.svg" title=":boom:" /> <code>encode()</code> / <code>decode()</code> claims validation parameter renamed to <code>validation</code> (<a href="https://github.com/ixunio/superjwt/issues/96">#96</a>)</li>
 </ul>
-<h3 id="fixes">Fixes (🐛)<a class="headerlink" href="#fixes" title="Permanent link">&para;</a></h3>
+<h3 id="fixes_1">Fixes (🐛)<a class="headerlink" href="#fixes_1" title="Permanent link">&para;</a></h3>
 <p><em>JWT &amp; Validation</em></p>
 <ul>
 <li><code>nbf</code> validation to be triggered only during decoding to allow for token creation with a Not Before claim. (<a href="https://github.com/ixunio/superjwt/issues/94">#94</a>)</li>
@@ -1882,7 +1994,7 @@
 <li><code>.with_issued_at()</code> and <code>.with_expiration()</code> now preserve time delta with <code>'iat'</code> (<a href="https://github.com/ixunio/superjwt/issues/49">#49</a>)</li>
 </ul>
 <h2 id="v041-2026-01-03">v0.4.1 (2026-01-03)<a class="headerlink" href="#v041-2026-01-03" title="Permanent link">&para;</a></h2>
-<h3 id="fixes_1">Fixes (🐛)<a class="headerlink" href="#fixes_1" title="Permanent link">&para;</a></h3>
+<h3 id="fixes_2">Fixes (🐛)<a class="headerlink" href="#fixes_2" title="Permanent link">&para;</a></h3>
 <p><em>JWT &amp; Validation</em></p>
 <ul>
 <li><code>'exp'</code> and <code>'nbf'</code> incorrect validation when <code>'iat'</code> was present (<a href="https://github.com/ixunio/superjwt/issues/47">#47</a>)</li>
@@ -1963,7 +2075,7 @@
 <ul>
 <li>Add compatibility for python 3.10 &amp; 3.11, was working only for python 3.12-3.14 previously</li>
 </ul>
-<h3 id="fixes_2">Fixes (🐛)<a class="headerlink" href="#fixes_2" title="Permanent link">&para;</a></h3>
+<h3 id="fixes_3">Fixes (🐛)<a class="headerlink" href="#fixes_3" title="Permanent link">&para;</a></h3>
 <p><em>JWT &amp; Validation</em></p>
 <ul>
 <li><code>inspect()</code> now works with detached payload</li>
