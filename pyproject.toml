@@ -7,7 +7,7 @@ name = "superjwt"
 dynamic = ["version"]
 dependencies = [
     "cryptography>=48.0.1",
-    "pydantic>=2.7",
+    "pydantic>=2.11",
 ]
 requires-python = ">=3.11"
 authors = [{name = "ixunio", email = "ixunio.dev@gmail.com"}]

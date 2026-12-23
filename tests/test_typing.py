@@ -71,13 +71,9 @@ def test_config() -> None:
 
 
 def test_disabled() -> None:
-    not_enabled = ValidationConfig(enabled=False, model=Claims)
-    for validation in (None, Validation.DISABLE, not_enabled):
-        claims = decode(TOKEN, KEY, Alg.HS256, validation=validation)
-        assert_type(claims, JWTBaseModel)
-        assert type(claims) is JWTBaseModel
-    assert_type(decode(TOKEN, KEY, Alg.HS256, validation=None), JWTBaseModel)
-    assert_type(decode(TOKEN, KEY, Alg.HS256, validation=not_enabled), JWTBaseModel)
+    claims = decode(TOKEN, KEY, Alg.HS256, validation=Validation.DISABLE)
+    assert_type(claims, JWTBaseModel)
+    assert type(claims) is JWTBaseModel
 
 
 def test_wrapper() -> None:

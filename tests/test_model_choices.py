@@ -5,7 +5,9 @@ import json
 import pickle
 import warnings
 from datetime import UTC, datetime, timedelta
+from enum import Enum
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 import pytest
 from pydantic import (
@@ -16,6 +18,7 @@ from pydantic import (
     Field,
     HttpUrl,
     ValidationError,
+    field_serializer,
 )
 from pydantic.alias_generators import to_camel, to_pascal
 from superjwt import (
@@ -25,7 +28,6 @@ from superjwt import (
     JWTClaims,
     JWTDatetimeFloat,
     JWTDatetimeInt,
-    OctKey,
     Validation,
     ValidationConfig,
     decode,
@@ -42,34 +44,9 @@ from superjwt.exceptions import (
     TokenNotYetValidError,
     UnknownKeyError,
 )
-from superjwt.utils import urlsafe_b64encode
+from superjwt.validations import get_names_read
 
-
-SECRET_KEY = "test-secret-key-32-bytes-long!!!"
-NOW = int(datetime.now().timestamp())
-DAY = 24 * 3600
-
-
-def sign(payload: dict[str, Any] | bytes, headers: bytes = b"") -> bytes:
-    """Sign a token as another JWT library would do."""
-    if isinstance(payload, dict):
-        payload = json.dumps(payload).encode()
-    headers = headers or b'{"alg":"HS256","typ":"JWT"}'
-    signing_input = urlsafe_b64encode(headers) + b"." + urlsafe_b64encode(payload)
-    signature = Alg.HS256.get_instance().sign(
-        signing_input, OctKey.import_key(SECRET_KEY)
-    )
-    return signing_input + b"." + urlsafe_b64encode(signature)
-
-
-def read(token: bytes, validation: Any = Validation.DEFAULT, headers: Any = None) -> Any:
-    return decode(
-        token,
-        SECRET_KEY,
-        Alg.HS256,
-        validation=validation,
-        headers_validation=headers or Validation.DEFAULT,
-    )
+from .tokens import DAY, NOW, SECRET_KEY, forge, read
 
 
 # ============================================================================
@@ -128,7 +105,7 @@ class NestedTenant(JWTClaims):
 def test_claims_keep_their_names(model: type[JWTClaims], payload: dict[str, Any]):
     """A token that was read, then signed again for longer, lost the claim."""
     payload = {"sub": "me", "iat": NOW, "exp": NOW + 60, **payload}
-    claims = read(sign(payload), model)
+    claims = read(forge(payload), model)
     assert claims.tenant == "acme"
     claims.revalidate()
     renewed = encode(claims.with_expiration(days=1), SECRET_KEY, Alg.HS256)
@@ -140,7 +117,7 @@ def test_claims_keep_their_names(model: type[JWTClaims], payload: dict[str, Any]
     for claims_to_write, validation in (
         (payload, model),
         (claims, model),
-        (claims, ValidationConfig(model=model, forward_pydantic_model=False)),
+        (claims, ValidationConfig(model=model)),
         (claims, Validation.DISABLE),
     ):
         token = encode(claims_to_write, SECRET_KEY, Alg.HS256, validation=validation)
@@ -157,7 +134,7 @@ def test_claims_keep_their_names(model: type[JWTClaims], payload: dict[str, Any]
             validation=model,
             with_detached_payload=received,
         )
-        assert decoded == read(sign(payload), model)
+        assert decoded == read(forge(payload), model)
 
 
 def test_revalidate_still_finds_the_faults():
@@ -197,7 +174,7 @@ def test_headers_keep_their_names():
     assert headers["x5t#S256"] == "abc"
     assert headers["https://example.com/region"] == "eu"
     assert "thumbprint" not in headers
-    read(token, headers=Header)
+    read(token, headers_validation=Header)
 
 
 # ============================================================================
@@ -213,24 +190,27 @@ def test_alias_generator_does_not_rename_registered_claims(generator: Any):
         tenant_id: str
 
     tenant = {generator("tenant_id"): "acme"}
-    claims = read(sign({**tenant, "sub": "me", "exp": NOW + DAY}), Dotnet)
+    claims = read(forge({**tenant, "sub": "me", "exp": NOW + DAY}), Dotnet)
     assert (claims.tenant_id, claims.sub) == ("acme", "me")
     assert claims.exp is not None
     with pytest.raises(TokenExpiredError):
-        read(sign({**tenant, "exp": NOW - DAY}), Dotnet)
+        read(forge({**tenant, "exp": NOW - DAY}), Dotnet)
     with pytest.raises(TokenNotYetValidError):
-        read(sign({**tenant, "nbf": NOW + DAY}), Dotnet)
+        read(forge({**tenant, "nbf": NOW + DAY}), Dotnet)
     with pytest.raises(ClaimsValidationError, match="'iat'"):
-        read(sign({**tenant, "iat": NOW + DAY}), Dotnet)
+        read(forge({**tenant, "iat": NOW + DAY}), Dotnet)
 
 
 def test_alias_generator_does_not_rename_registered_headers():
     class Header(JOSEHeader):
         model_config = ConfigDict(alias_generator=to_pascal)
 
-    read(sign({}, b'{"alg":"HS256","kid":"a"}'), headers=Header)
+    read(forge({}, b'{"alg":"HS256","kid":"a"}'), headers_validation=Header)
     with pytest.raises(HeadersValidationError, match="crit"):
-        read(sign({}, b'{"alg":"HS256","crit":["exp"],"exp":1}'), headers=Header)
+        read(
+            forge({}, b'{"alg":"HS256","crit":["exp"],"exp":1}'),
+            headers_validation=Header,
+        )
 
 
 class RenamedByGenerator(JWTClaims):
@@ -279,7 +259,7 @@ def test_model_that_renames_a_checked_claim(model: type[JWTClaims], claim: str):
     for validation in (model, ValidationConfig(model=model)):
         for _ in range(2):
             with pytest.raises(TypeError, match=f"does not read '{claim}'"):
-                read(sign({"sub": "me"}), validation)
+                read(forge({"sub": "me"}), validation)
 
 
 def test_model_that_reads_a_checked_claim_under_two_names():
@@ -291,9 +271,9 @@ def test_model_that_reads_a_checked_claim_under_two_names():
         model_config = ConfigDict(populate_by_name=True)
 
     for model in (TwoNames, ByName):
-        assert read(sign({"exp": NOW + DAY}), model).exp is not None
+        assert read(forge({"exp": NOW + DAY}), model).exp is not None
         with pytest.raises(TokenExpiredError):
-            read(sign({"exp": NOW - DAY}), model)
+            read(forge({"exp": NOW - DAY}), model)
 
 
 def test_headers_model_that_renames_a_checked_header():
@@ -301,7 +281,7 @@ def test_headers_model_that_renames_a_checked_header():
         crit: list[str] | None = Field(None, alias="critical")
 
     with pytest.raises(TypeError, match="does not read 'crit'"):
-        read(sign({}), headers=Header)
+        read(forge({}), headers_validation=Header)
 
 
 class UncheckedExpiration(JWTBaseModel):
@@ -317,7 +297,7 @@ class UncheckedStart(JWTBaseModel):
     ("model", "claim"), [(UncheckedExpiration, "exp"), (UncheckedStart, "nbf")]
 )
 def test_model_that_has_a_date_without_checking_it(model: type[JWTBaseModel], claim: str):
-    token = sign({"sub": "me", "exp": NOW - DAY, "nbf": NOW + DAY})
+    token = forge({"sub": "me", "exp": NOW - DAY, "nbf": NOW + DAY})
     for validation in (model, ValidationConfig(model=model, leeway=0)):
         with pytest.raises(TypeError, match=f"has '{claim}' but does not check it"):
             read(token, validation)
@@ -327,7 +307,7 @@ def test_model_without_dates_does_not_need_the_checks():
     class Event(JWTBaseModel):
         event: str
 
-    assert read(sign({"event": "push"}), Event).event == "push"
+    assert read(forge({"event": "push"}), Event).event == "push"
 
 
 # ============================================================================
@@ -337,7 +317,7 @@ def test_model_without_dates_does_not_need_the_checks():
 
 def test_nbf_before_iat_is_accepted_in_a_token():
     """RFC 7519 has no rule about it, and it helps the readers whose clock is late."""
-    token = sign({"iat": NOW, "nbf": NOW - 300, "exp": NOW + DAY})
+    token = forge({"iat": NOW, "nbf": NOW - 300, "exp": NOW + DAY})
     claims = read(token)
     assert claims.nbf < claims.iat
     # but it is a mistake in a token that is being made
@@ -374,11 +354,11 @@ def test_date_of_another_type(claim: str, annotation: Any, values: list[bytes]):
     )
     for value in values:
         with pytest.raises(InvalidPayloadError):
-            read(sign(b'{"%s":%s}' % (claim.encode(), value)), model)
+            read(forge(b'{"%s":%s}' % (claim.encode(), value)), model)
     past = {"exp": NOW + DAY}.get(claim, NOW - DAY)
-    assert getattr(read(sign({claim: past}), model), claim) == past
+    assert getattr(read(forge({claim: past}), model), claim) == past
     with pytest.raises(ClaimsValidationError):
-        read(sign({claim: 2 * NOW - past}), model)
+        read(forge({claim: 2 * NOW - past}), model)
 
 
 def test_header_of_another_type():
@@ -388,10 +368,12 @@ def test_header_of_another_type():
 
     for alg in (b"[1]", b"{}", b"1", b"null"):
         with pytest.raises(InvalidHeadersError):
-            read(sign({}, b'{"alg":%s}' % alg), headers=Header)
+            read(forge({}, b'{"alg":%s}' % alg), headers_validation=Header)
     for crit in (b"1", b'"kid"', b"{}", b"[]", b"[[]]", b"[1]"):
         with pytest.raises(HeadersValidationError):
-            read(sign({}, b'{"alg":"HS256","crit":%s}' % crit), headers=Header)
+            read(
+                forge({}, b'{"alg":"HS256","crit":%s}' % crit), headers_validation=Header
+            )
 
 
 # ============================================================================
@@ -430,8 +412,8 @@ def test_null_is_still_written():
 def test_number_that_is_too_large_in_a_token():
     for payload in (b'{"a":1e999}', b'{"a":[-1e999]}'):
         with pytest.raises(InvalidPayloadError):
-            read(sign(payload))
-    assert read(sign(b'{"a":1e300}')).a == 1e300
+            read(forge(payload))
+    assert read(forge(b'{"a":1e300}')).a == 1e300
 
 
 # ============================================================================
@@ -447,10 +429,10 @@ def test_text_of_the_error_is_short():
         b'{"alg":"HS256","crit":["%s"]}' % (b"A" * 12_000),
     ):
         with pytest.raises(InvalidHeadersError) as caught:
-            read(sign({}, headers))
+            read(forge({}, headers))
         assert len(str(caught.value)) < 2000
     with pytest.raises(HeadersValidationError, match="and 5990 other errors") as caught:
-        read(sign({}, b'{"alg":"HS256","crit":[%s]}' % many))
+        read(forge({}, b'{"alg":"HS256","crit":[%s]}' % many))
     assert len(caught.value.validation_errors) == 6000
 
 
@@ -477,7 +459,7 @@ def test_errors_and_warnings_do_not_show_the_value():
         ({"page": secret}, Homepage),
     ):
         with pytest.raises(ClaimsValidationError) as caught:
-            read(sign(payload), model)
+            read(forge(payload), model)
         assert "alice" not in str(caught.value)
 
     claims = JWTClaims(sub="me")
@@ -493,7 +475,13 @@ def test_errors_and_warnings_do_not_show_the_value():
 def test_headers_without_algorithm_are_refused_without_validation():
     for headers in ({"kid": "a"}, {"alg": None}, {"alg": "HS512"}):
         with pytest.raises(AlgorithmMismatchError):
-            encode({}, SECRET_KEY, Alg.HS256, headers=headers, headers_validation=None)
+            encode(
+                {},
+                SECRET_KEY,
+                Alg.HS256,
+                headers=headers,
+                headers_validation=Validation.DISABLE,
+            )
 
 
 def test_text_that_utf8_cannot_write():
@@ -520,3 +508,67 @@ def test_model_with_its_own_post_init():
     claims = claims.with_expiration(minutes=1)
     claims.revalidate()
     assert read(encode(claims, SECRET_KEY, Alg.HS256), Counted).now
+
+
+class Role(str, Enum):
+    ADMIN = "admin"
+
+
+class RichHeader(JOSEHeader):
+    tenant: UUID
+    role: Role
+    issued: datetime
+
+
+def test_headers_with_types_that_json_does_not_have():
+    """They raised a TypeError, while the same fields are written in claims."""
+    values = {"tenant": UUID(int=5), "role": Role.ADMIN, "issued": datetime(2026, 1, 2)}
+    written = {
+        "alg": "HS256",
+        "typ": "JWT",
+        "tenant": "00000000-0000-0000-0000-000000000005",
+        "role": "admin",
+        "issued": "2026-01-02T00:00:00",
+    }
+    given = {"alg": "HS256", **values}
+    for headers, validation in (
+        (RichHeader(**given), Validation.DEFAULT),
+        (RichHeader(**given), Validation.DISABLE),
+        (given, RichHeader),
+    ):
+        token = encode(
+            {}, SECRET_KEY, "HS256", headers=headers, headers_validation=validation
+        )
+        assert inspect(token).headers == written
+        read(token, headers_validation=RichHeader)
+    with pytest.raises(InvalidHeadersError, match="cannot be written as JSON"):
+        encode(
+            {},
+            SECRET_KEY,
+            "HS256",
+            headers=given,
+            headers_validation=Validation.DISABLE,
+        )
+
+
+def test_algorithm_is_checked_as_it_is_written():
+    class OtherAlgorithm(JOSEHeader):
+        @field_serializer("alg")
+        def write_alg(self, value: str) -> str:
+            return "HS512"
+
+    with pytest.raises(AlgorithmMismatchError):
+        encode({}, SECRET_KEY, "HS256", headers=OtherAlgorithm(alg="HS256"))
+
+
+def test_model_that_does_not_read_its_aliases():
+    class ByNameOnly(JWTClaims):
+        model_config = ConfigDict(validate_by_alias=False, validate_by_name=True)
+
+        tenant: str = Field(alias="tid")
+
+    claims = ByNameOnly(tenant="acme")
+    claims.revalidate()
+    token = encode(claims, SECRET_KEY, "HS256")
+    assert inspect(token).payload == {"tid": "acme"}
+    assert get_names_read("tenant", ByNameOnly) == ["tenant"]

@@ -1,23 +1,20 @@
-import base64
 import secrets
 import warnings
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Literal, Self, TypeVar, cast
 
 from cryptography.exceptions import UnsupportedAlgorithm
-from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 
-from superjwt.exceptions import InvalidKeyError, KeyLengthSecurityWarning, SuperJWTError
-from superjwt.utils import (
-    LEADING_BLANKS,
-    as_bytes,
-    can_be_utf8,
-    is_jwk_format,
-    is_pem_format,
-    is_ssh_key,
-    trim_str,
+from superjwt.exceptions import InvalidKeyError, KeyLengthSecurityWarning
+from superjwt.key_formats import describe_key, is_pem_format
+from superjwt.utils import as_bytes, can_be_utf8, show
+
+
+EDDSA_MESSAGE = (
+    "Algorithm 'EdDSA' is not supported: "
+    "it was replaced by 'Ed25519' and 'Ed448' (RFC 9864)"
 )
 
 
@@ -65,12 +62,8 @@ class Key(ABC):
                 self._alg = name
                 return
         if alg == "EdDSA" and isinstance(self, OKPKey):
-            raise InvalidKeyError(
-                "Algorithm 'EdDSA' is not supported: it was replaced by 'Ed25519' and "
-                "'Ed448' (RFC 9864)"
-            )
-        shown = trim_str(alg, 16) if isinstance(alg, str) else type(alg)
-        raise InvalidKeyError(f"Algorithm '{shown}' cannot be used with this key")
+            raise InvalidKeyError(EDDSA_MESSAGE)
+        raise InvalidKeyError(f"Algorithm {show(alg)} cannot be used with this key")
 
     @property
     def key_ops(self) -> frozenset[str] | None:
@@ -198,75 +191,23 @@ def _read_key(key: bytes | str) -> bytes:
     raise InvalidKeyError("Key has a character that UTF-8 cannot write")
 
 
-def _is_der_key(data: bytes) -> bool:
-    """Return True if data is an asymmetric key or an x509 certificate in DER format."""
-    if len(data) < 2 or data[0] != 0x30:  # not an ASN.1 SEQUENCE
-        return False
-
-    # ignore what follows the SEQUENCE, like the end of line of a text file
-    header, length = 2, data[1]
-    if length & 0x80:
-        header += length & 0x7F
-        length = int.from_bytes(data[2:header], "big")
-    data = data[: header + length]
-
-    from cryptography import x509  # slow to import
-
-    def load_private_key(data: bytes) -> object:
-        return serialization.load_der_private_key(data, password=None)
-
-    for load in (
-        serialization.load_der_public_key,
-        load_private_key,
-        x509.load_der_x509_certificate,
-        x509.load_der_x509_csr,
-    ):
-        try:
-            load(data)
-        except ValueError:
-            continue
-        except UnsupportedAlgorithm:  # a key, of a type that cryptography does not have
-            pass
-        except TypeError:  # a private key encrypted with a password
-            pass
-        return True
-    return False
-
-
-_AROUND_A_KEY = LEADING_BLANKS + b"\"'"
-
-
-def get_readings(data: bytes) -> list[bytes]:
-    """Get a secret as it is, and what is inside if it is the content of a key file with
-    something around it, in UTF-16, or in Base64 as in many environment variables."""
-    readings = [data]
-    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
-        readings.append(data.decode("utf-16", "ignore").encode("utf-8", "ignore"))
-    text = data.lstrip(_AROUND_A_KEY)
-    if text != data:
-        readings.append(text)
-    encoded = b"".join(text.rstrip(_AROUND_A_KEY).split()).rstrip(b"=")
-    try:
-        decoded = base64.b64decode(
-            encoded.replace(b"-", b"+").replace(b"_", b"/") + b"=" * (-len(encoded) % 4),
-            validate=True,
-        )
-    except ValueError:
-        return readings
-    return [*readings, decoded]
-
-
-def is_asymmetric_key(readings: list[bytes]) -> bool:
-    """Return True if a secret is recognized as an asymmetric key or an x509 certificate.
-
-    This protects from a mistake, in the formats in which such a key is usually stored or
-    published: PEM, DER and OpenSSH, as they are or in Base64. Some cannot be recognized,
-    such as the 32 bytes of an Ed25519 key alone, which look like a secret.
-    """
-    return any(
-        is_pem_format(reading) or is_ssh_key(reading) or _is_der_key(reading)
-        for reading in readings
+def write_private_pem(key: Any) -> bytes:
+    """Write a private key of cryptography in PEM format (PKCS8)."""
+    pem: bytes = key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
     )
+    return pem
+
+
+def write_public_pem(key: Any) -> bytes:
+    """Write a public key of cryptography in PEM format (SubjectPublicKeyInfo)."""
+    pem: bytes = key.public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    return pem
 
 
 class SymmetricKey(Key):
@@ -288,18 +229,12 @@ class SymmetricKey(Key):
         derive_public_key: bool = True,
     ) -> None:
         if public_key is not None:
-            raise SuperJWTError("Symmetric key should not have a public key component")
+            raise InvalidKeyError("Symmetric key should not have a public key component")
         secret_key = private_key or b""
-        readings = get_readings(secret_key)
-        if is_asymmetric_key(readings):
+        other_kind = describe_key(secret_key)
+        if other_kind is not None:
             raise InvalidKeyError(
-                "The specified key is an asymmetric key or x509 certificate and"
-                " should not be used as an HMAC secret."
-            )
-        if any(is_jwk_format(reading) for reading in readings):
-            raise InvalidKeyError(
-                "The specified key is the JSON text of a JWK or of a set of JWKs and"
-                " should not be used as an HMAC secret."
+                f"The specified key is {other_kind} and should not be used as an HMAC secret."
             )
         if len(secret_key) < self.MIN_BYTES:
             self._refuse_weak_key(
@@ -314,12 +249,19 @@ class OctKey(SymmetricKey):
     name = "oct"
     description = "Octet sequence key for HMAC algorithms"
     algorithms = ("HS256", "HS384", "HS512")
+    # the size of their hash output, which a key must have (RFC 7518, section 3.2)
+    _BYTES_BY_ALGORITHM: ClassVar[dict[str, int]] = {
+        "HS256": 32,
+        "HS384": 48,
+        "HS512": 64,
+    }
 
     def _get_fitting_algorithms(self) -> tuple[str, ...]:
         if self.allow_weak:
             return self.algorithms
+        size = len(self.private_key)
         return tuple(
-            name for name in self.algorithms if len(self.private_key) * 8 >= int(name[2:])
+            name for name, least in self._BYTES_BY_ALGORITHM.items() if size >= least
         )
 
     @classmethod
@@ -466,7 +408,7 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
 
         try:
             loaded_key = serialization.load_pem_private_key(
-                private_key.strip(), password=None, backend=default_backend()
+                private_key.strip(), password=None
             )
 
             if not isinstance(loaded_key, self.private_key_types):
@@ -484,9 +426,7 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
             )
 
         try:
-            loaded_key = serialization.load_pem_public_key(
-                public_key.strip(), backend=default_backend()
-            )
+            loaded_key = serialization.load_pem_public_key(public_key.strip())
 
             if not isinstance(loaded_key, self.public_key_types):
                 raise InvalidKeyError(f"Key must be an {self.name} public key")
@@ -498,24 +438,22 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
     def _derive_public_key_from_private(self) -> tuple[PublicKeyType, bytes]:
         """Derive public key from the loaded private key."""
         if self._private_key_obj is None:
-            raise SuperJWTError("Cannot derive public key without a private key")
+            raise InvalidKeyError("Cannot derive public key without a private key")
         derived_public_key_obj = cast("PublicKeyType", self._private_key_obj.public_key())
-        derived_public_key_pem = derived_public_key_obj.public_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
-        return derived_public_key_obj, derived_public_key_pem
+        return derived_public_key_obj, write_public_pem(derived_public_key_obj)
 
     def _get_private_key(self) -> PrivateKeyType:
         """Get the cryptography private key object for signing."""
         if self._private_key_obj is None:
-            raise SuperJWTError("This key does not have a private component for signing")
+            raise InvalidKeyError(
+                "This key does not have a private component for signing"
+            )
         return self._private_key_obj
 
     def _get_public_key(self) -> PublicKeyType:
         """Get the cryptography public key object for verification."""
         if self._public_key_obj is None:
-            raise SuperJWTError(
+            raise InvalidKeyError(
                 "This key does not have a public component for verification"
             )
         return self._public_key_obj
@@ -546,12 +484,7 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
         Returns:
             bytes: The private key in PEM format (PKCS8)
         """
-        private_key_obj = self._get_private_key()
-        return private_key_obj.private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.PKCS8,
-            encryption_algorithm=serialization.NoEncryption(),
-        )
+        return write_private_pem(self._get_private_key())
 
     def export_public_key_pem(self) -> bytes:
         """Export the public key as PEM-encoded SubjectPublicKeyInfo format.
@@ -561,11 +494,7 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
         Returns:
             bytes: The public key in PEM format (SubjectPublicKeyInfo)
         """
-        public_key_obj = self._get_or_derive_public_key()
-        return public_key_obj.public_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
+        return write_public_pem(self._get_or_derive_public_key())
 
 
 class RSAKey(AsymmetricKey["rsa.RSAPrivateKey", "rsa.RSAPublicKey"]):
@@ -582,16 +511,10 @@ class RSAKey(AsymmetricKey["rsa.RSAPrivateKey", "rsa.RSAPublicKey"]):
                       Recommended values: 2048, 3072, 4096.
         """
         private_key_obj = rsa.generate_private_key(
-            public_exponent=65537, key_size=key_size, backend=default_backend()
+            public_exponent=65537, key_size=key_size
         )
 
-        private_key_pem = private_key_obj.private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.PKCS8,
-            encryption_algorithm=serialization.NoEncryption(),
-        )
-
-        return cls.import_key(private_key=private_key_pem)
+        return cls.import_key(private_key=write_private_pem(private_key_obj))
 
     @property
     def private_key_types(self) -> tuple[type, ...]:
@@ -689,25 +612,19 @@ class ECKey(AsymmetricKey["ec.EllipticCurvePrivateKey", "ec.EllipticCurvePublicK
                 "ES512": ec.SECP521R1(),
             }
             if curve not in curve_map:
-                raise SuperJWTError(
+                raise InvalidKeyError(
                     f"Unsupported curve: {curve}. "
                     f"Supported curves: {', '.join(curve_map.keys())}"
                 )
             curve = curve_map[curve]
         elif not isinstance(curve, ec.EllipticCurve):
-            raise SuperJWTError(
+            raise InvalidKeyError(
                 "curve must be an instance of EllipticCurve or a valid curve name"
             )
 
-        private_key_obj = ec.generate_private_key(curve, default_backend())
+        private_key_obj = ec.generate_private_key(curve)
 
-        private_key_pem = private_key_obj.private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.PKCS8,
-            encryption_algorithm=serialization.NoEncryption(),
-        )
-
-        return cls.import_key(private_key=private_key_pem)
+        return cls.import_key(private_key=write_private_pem(private_key_obj))
 
     @property
     def private_key_types(self) -> tuple[type, ...]:
@@ -775,10 +692,16 @@ class OKPKey(
     algorithms = ("Ed25519", "Ed448")
 
     def _get_fitting_algorithms(self) -> tuple[str, ...]:
+        return ("Ed25519",) if self.curve_name == "Ed25519" else ("Ed448",)
+
+    @property
+    def curve_name(self) -> str:
+        """Return the curve name of the key."""
         is_ed25519 = isinstance(
-            self._get_or_derive_public_key(), ed25519.Ed25519PublicKey
+            self._private_key_obj or self._public_key_obj,
+            (ed25519.Ed25519PrivateKey, ed25519.Ed25519PublicKey),
         )
-        return ("Ed25519",) if is_ed25519 else ("Ed448",)
+        return "Ed25519" if is_ed25519 else "Ed448"
 
     @classmethod
     def generate(cls, curve: Literal["Ed25519", "Ed448"]) -> Self:
@@ -794,18 +717,12 @@ class OKPKey(
         elif curve == "Ed448":
             private_key_obj = ed448.Ed448PrivateKey.generate()
         else:
-            raise SuperJWTError(
+            raise InvalidKeyError(
                 f"Unsupported OKP algorithm: {curve}. "
                 "Supported algorithms: Ed25519, Ed448"
             )
 
-        private_key_pem = private_key_obj.private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.PKCS8,
-            encryption_algorithm=serialization.NoEncryption(),
-        )
-
-        return cls.import_key(private_key=private_key_pem)
+        return cls.import_key(private_key=write_private_pem(private_key_obj))
 
     @property
     def private_key_types(self) -> tuple[type, ...]:

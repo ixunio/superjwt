@@ -6,10 +6,10 @@ from copy import copy
 from typing import Any, NamedTuple
 
 from superjwt.exceptions import InvalidAlgorithmError, InvalidKeyError, UnknownKeyError
-from superjwt.jwk import PRIVATE_MEMBERS, export_jwk, import_jwk
+from superjwt.jwk import PRIVATE_MEMBERS, export_jwk, import_jwk, read_key_document
 from superjwt.keys import AsymmetricKey, Key, OctKey, RSAKey
 from superjwt.shared import Alg
-from superjwt.utils import as_bytes, parse_json_object, trim_str
+from superjwt.utils import show, trim_str
 
 
 # limits for the keys that someone else publishes, far above what is seen in practice:
@@ -54,10 +54,10 @@ class KeySet:
                     "Key has no 'kid', which a set of several keys needs"
                 )
             if key.kid in self._keys:
-                raise InvalidKeyError(f"Several keys have the 'kid' {_shown(key.kid)}")
+                raise InvalidKeyError(f"Several keys have the 'kid' {show(key.kid, 64)}")
             if len(key.usable_algorithms) != 1:
                 raise InvalidKeyError(
-                    f"Key with the 'kid' {_shown(key.kid)} can be used with "
+                    f"Key with the 'kid' {show(key.kid, 64)} can be used with "
                     f"{len(key.usable_algorithms)} algorithms: choose one with key.alg"
                 )
             self._keys[key.kid] = (
@@ -86,7 +86,7 @@ class KeySet:
         keys: list[Key] = []
         skipped: list[SkippedKey] = []
 
-        published = _read_document(jwks)
+        published = _read_published(jwks)
         kids = [jwk.get("kid") if isinstance(jwk, Mapping) else None for jwk in published]
         kids = [kid if isinstance(kid, str) else None for kid in kids]
         copies = Counter(kids)
@@ -140,16 +140,12 @@ class KeySet:
         return f"{type(self).__name__}({keys})"
 
 
-def _shown(kid: str | None) -> str:
-    return repr(kid if kid is None else trim_str(kid, 64))
-
-
 def _get_verifying_key(key: Key) -> Key:
     if isinstance(key, AsymmetricKey) and key.has_private_part:
         return key.get_public_key()
     if key.key_ops is not None and "verify" not in key.key_ops:
         raise InvalidKeyError(
-            f"Key with the 'kid' {_shown(key.kid)} cannot verify: see its 'key_ops'"
+            f"Key with the 'kid' {show(key.kid, 64)} cannot verify: see its 'key_ops'"
         )
     return copy(key)
 
@@ -167,12 +163,9 @@ def _read_allowed_algorithms(algorithms: Iterable[Alg | str]) -> frozenset[str]:
     return allowed
 
 
-def _read_document(jwks: Mapping[str, Any] | str | bytes) -> list[Any]:
+def _read_published(jwks: Mapping[str, Any] | str | bytes) -> list[Any]:
     if isinstance(jwks, (str, bytes)):
-        try:
-            jwks = parse_json_object(as_bytes(jwks), unique_names=True)
-        except (TypeError, ValueError) as e:
-            raise InvalidKeyError("Set of keys is not a valid JSON object") from e
+        jwks = read_key_document(jwks, "Set of keys is not a valid JSON object")
     keys = jwks.get("keys") if isinstance(jwks, Mapping) else None
     if not isinstance(keys, list):
         raise InvalidKeyError("Set of keys must be an object with a list named 'keys'")

@@ -5,6 +5,7 @@ from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 from superjwt import Alg, encode
+from superjwt.algorithms import ECDSAAlgorithm, HMACAlgorithm
 from superjwt.exceptions import InvalidKeyError, SuperJWTError
 from superjwt.keys import ECKey, OctKey, OKPKey, RSAKey
 
@@ -1168,3 +1169,49 @@ MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDHMwFQ==
 
         # Both should produce same public key
         assert key1.export_public_key_pem() == key2.export_public_key_pem()
+
+
+# ============================================================================
+# One rule and one error
+# ============================================================================
+
+
+def test_sizes_and_curves_are_those_of_the_algorithms():
+    for algorithm in Alg:
+        if algorithm == Alg.EdDSA:
+            continue
+        instance = algorithm.get_instance()
+        key = instance.generate_key()
+        assert algorithm.value in key.usable_algorithms
+        if isinstance(instance, HMACAlgorithm):
+            size = OctKey._BYTES_BY_ALGORITHM[instance.name]
+            assert size == instance.hash_algorithm.digest_size
+        elif isinstance(instance, ECDSAAlgorithm):
+            assert key.curve_name == instance.curve.name
+            assert key.usable_algorithms == (instance.name,)
+        elif isinstance(key, OKPKey):
+            assert key.curve_name == instance.name
+            assert key.usable_algorithms == (instance.name,)
+            private_only = OKPKey.import_private_key(key.private_key)
+            assert private_only.usable_algorithms == (instance.name,)
+
+
+def test_every_fault_of_a_key_is_an_invalid_key_error(ec_p256_key_pair):
+    key = ec_p256_key_pair.key_instance_from_private_pem
+    public_key = ec_p256_key_pair.key_instance_from_public_pem
+    secret = OctKey.generate()
+    short = OctKey.import_key(b"x" * 32)
+    for use, message in (
+        (lambda: Alg.HS256.get_instance().sign(b"", key), "must be an OctKey"),
+        (lambda: Alg.ES256.get_instance().sign(b"", secret), "must be an ECKey"),
+        (lambda: Alg.ES384.get_instance().sign(b"", key), "curve secp256r1 cannot"),
+        (lambda: Alg.HS512.get_instance().sign(b"", short), "512 bits"),
+        (lambda: Alg.ES256.get_instance().sign(b"", public_key), "not have a private"),
+        (lambda: public_key.export_private_key_pem(), "not have a private"),
+        (lambda: OctKey.import_key(b"x" * 32, b"x" * 32), "not have a public"),
+        (lambda: ECKey.generate("P-1"), "Unsupported curve"),
+        (lambda: ECKey.generate(None), "curve must be"),
+        (lambda: OKPKey.generate("X25519"), "Unsupported OKP"),
+    ):
+        with pytest.raises(InvalidKeyError, match=message):
+            use()

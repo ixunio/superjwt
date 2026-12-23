@@ -11,8 +11,7 @@ from superjwt import Alg, decode, encode, inspect
 from superjwt.exceptions import InvalidTokenError
 from superjwt.utils import urlsafe_b64decode, urlsafe_b64encode
 
-
-SECRET_KEY = "test-secret-key-32-bytes-long!!!"
+from .tokens import SECRET_KEY
 
 
 @pytest.mark.parametrize("segment", [0, 1, 2])

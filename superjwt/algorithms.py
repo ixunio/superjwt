@@ -3,33 +3,23 @@ from typing import TYPE_CHECKING, Any, ClassVar, Generic, Literal, TypeVar, cast
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, hmac
-from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, padding
+from cryptography.hazmat.primitives.asymmetric import ec, padding
 from cryptography.hazmat.primitives.asymmetric.utils import (
     decode_dss_signature,
     encode_dss_signature,
 )
 
-from superjwt.exceptions import InvalidKeyError, SuperJWTError
+from superjwt.exceptions import InvalidKeyError
 from superjwt.keys import ECKey, Key, OctKey, OKPKey, RSAKey
-from superjwt.utils import decode_integer, encode_integer
 
 
 if TYPE_CHECKING:  # pragma: no cover
     from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurve
-    from cryptography.hazmat.primitives.asymmetric.ed448 import (
-        Ed448PrivateKey,
-        Ed448PublicKey,
-    )
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-        Ed25519PrivateKey,
-        Ed25519PublicKey,
-    )
     from cryptography.hazmat.primitives.asymmetric.padding import AsymmetricPadding
     from cryptography.hazmat.primitives.hashes import HashAlgorithm
 
 
 KeyType = TypeVar("KeyType", bound=Key)
-AsymmetricKeyType = TypeVar("AsymmetricKeyType", RSAKey, ECKey, OKPKey)
 
 
 class BaseJWSAlgorithm(ABC, Generic[KeyType]):
@@ -42,10 +32,21 @@ class BaseJWSAlgorithm(ABC, Generic[KeyType]):
     @abstractmethod
     def generate_key(self, *args: Any, **kwargs: Any) -> KeyType: ...
 
-    @abstractmethod
-    def check_key(self, key: KeyType) -> None: ...
+    def check_key(self, key: KeyType) -> None:
+        """Refuse a key that does not fit this algorithm."""
+        if not isinstance(key, self.key_type):
+            raise InvalidKeyError(
+                f"Key must be an {self.key_type.__name__} for algorithm {self.name}"
+            )
+        if self.name not in key._get_fitting_algorithms():
+            raise InvalidKeyError(self._explain_misfit(key))
+
+    def _explain_misfit(self, key: KeyType) -> str:
+        """Say why a key of the right type does not fit."""
+        return f"Key cannot be used with {self.name}"  # pragma: no cover
 
     def check_key_use(self, key: KeyType, operation: Literal["sign", "verify"]) -> None:
+        """Refuse a key that does not fit, or that its owner keeps for another use."""
         self.check_key(key)
         if key.alg is not None and key.alg != self.name:
             raise InvalidKeyError(
@@ -86,17 +87,12 @@ class HMACAlgorithm(BaseJWSAlgorithm[OctKey]):
         )
         return self.key_type.generate(final_key_size)
 
-    def check_key(self, key: OctKey) -> None:
-        if not isinstance(key, OctKey):
-            raise SuperJWTError("Key must be an OctKey for HMAC algorithms")
-        min_bytes = self.hash_algorithm.digest_size
-        if len(key.private_key) < min_bytes and not key.allow_weak:
-            # https://www.rfc-editor.org/rfc/rfc7518#section-3.2
-            raise InvalidKeyError(
-                f"HMAC key size is {len(key.private_key) * 8} bits. Key size must be >= "
-                f"{min_bytes * 8} bits for {self.name}. If it cannot be replaced yet, "
-                "import it with OctKey.import_key(key, allow_weak=True)"
-            )
+    def _explain_misfit(self, key: OctKey) -> str:
+        return (
+            f"HMAC key size is {len(key.private_key) * 8} bits. Key size must be >= "
+            f"{self.hash_algorithm.digest_size * 8} bits for {self.name}. If it cannot be "
+            "replaced yet, import it with OctKey.import_key(key, allow_weak=True)"
+        )
 
     def sign(self, data: bytes, key: OctKey) -> bytes:
         self.check_key_use(key, "sign")
@@ -117,17 +113,7 @@ class HMACAlgorithm(BaseJWSAlgorithm[OctKey]):
             return False
 
 
-class AsymmetricJWSAlgorithm(BaseJWSAlgorithm[AsymmetricKeyType], ABC):
-    """Base class for asymmetric JWS algorithms"""
-
-    def check_key(self, key: AsymmetricKeyType) -> None:
-        if not isinstance(key, self.key_type):
-            raise SuperJWTError(
-                f"Key must be a {self.key_type.__name__} for algorithm {self.name}"
-            )
-
-
-class RSAAlgorithm(AsymmetricJWSAlgorithm[RSAKey]):
+class RSAAlgorithm(BaseJWSAlgorithm[RSAKey]):
     """Base class for RSA using SHA algorithms"""
 
     key_type = RSAKey
@@ -188,7 +174,7 @@ class RSAPSSAlgorithm(RSAAlgorithm):
         )
 
 
-class ECDSAAlgorithm(AsymmetricJWSAlgorithm[ECKey]):
+class ECDSAAlgorithm(BaseJWSAlgorithm[ECKey]):
     """Base class for ECDSA (Elliptic Curve Digital Signature Algorithm)"""
 
     key_type = ECKey
@@ -196,29 +182,13 @@ class ECDSAAlgorithm(AsymmetricJWSAlgorithm[ECKey]):
     def __init__(self, hash_algorithm: "HashAlgorithm", curve: "type[EllipticCurve]"):
         self.hash_algorithm = hash_algorithm
         self.curve = curve
-        self.curve_name = curve.name
 
     def generate_key(self) -> ECKey:
         """Generate a new EC key pair for this algorithm's curve."""
         return self.key_type.generate(self.curve())
 
-    def check_key(self, key: ECKey) -> None:
-        super().check_key(key)
-
-        # Validate that the key's curve matches the algorithm's expected curve
-        for key_obj, key_component in [
-            (key._private_key_obj, "private"),
-            (key._public_key_obj, "public"),
-        ]:
-            if key_obj is not None:
-                if not isinstance(key_obj.curve, self.curve):
-                    key_curve_name = key_obj.curve.name
-                    expected_curve_name = self.curve.name
-                    raise SuperJWTError(
-                        f"Curve {key_curve_name} in {key_component} key "
-                        f"does not match algorithm's expected curve "
-                        f"{expected_curve_name}"
-                    )
+    def _explain_misfit(self, key: ECKey) -> str:
+        return f"Key with the curve {key.curve_name} cannot be used with {self.name}"
 
     def sign(self, data: bytes, key: ECKey) -> bytes:
         self.check_key_use(key, "sign")
@@ -227,21 +197,20 @@ class ECDSAAlgorithm(AsymmetricJWSAlgorithm[ECKey]):
         private_key = key._get_private_key()
         der_signature = private_key.sign(data, ec.ECDSA(self.hash_algorithm))
         r, s = decode_dss_signature(der_signature)
-        size = key.curve_key_size
-        return encode_integer(r, size) + encode_integer(s, size)
+        length = (key.curve_key_size + 7) // 8
+        return r.to_bytes(length, "big") + s.to_bytes(length, "big")
 
     def verify(self, data: bytes, signature: bytes, key: ECKey) -> bool:
         self.check_key_use(key, "verify")
 
         # Verify signature has correct length
-        key_size = key.curve_key_size
-        length = (key_size + 7) // 8
+        length = (key.curve_key_size + 7) // 8
         if len(signature) != 2 * length:
             return False
 
         # Decode r and s from raw bytes
-        r = decode_integer(signature[:length])
-        s = decode_integer(signature[length:])
+        r = int.from_bytes(signature[:length], "big")
+        s = int.from_bytes(signature[length:], "big")
 
         # Encode as DER signature
         der_signature = encode_dss_signature(r, s)
@@ -254,40 +223,17 @@ class ECDSAAlgorithm(AsymmetricJWSAlgorithm[ECKey]):
             return False
 
 
-class EdDSAAlgorithm(AsymmetricJWSAlgorithm[OKPKey]):
+class EdDSAAlgorithm(BaseJWSAlgorithm[OKPKey]):
     """Base class for EdDSA (Edwards-curve Digital Signature Algorithm)"""
 
     key_type = OKPKey
-
-    def __init__(
-        self,
-        curve_type_private: "type[Ed25519PrivateKey | Ed448PrivateKey]",
-        curve_type_public: "type[Ed25519PublicKey | Ed448PublicKey]",
-    ):
-        self.curve_type_private = curve_type_private
-        self.curve_type_public = curve_type_public
 
     def generate_key(self) -> OKPKey:
         """Generate a new OKP key pair for this algorithm's curve."""
         return self.key_type.generate(cast("Literal['Ed25519', 'Ed448']", self.name))
 
-    def check_key(self, key: OKPKey) -> None:
-        super().check_key(key)
-
-        # Validate that the key's curve matches the algorithm's expected curve
-        for key_obj, curve in [
-            (key._private_key_obj, self.curve_type_private),
-            (key._public_key_obj, self.curve_type_public),
-        ]:
-            if key_obj is not None:
-                if not isinstance(key_obj, curve):
-                    key_curve_name = type(key_obj).__name__
-                    expected_curve_name = curve.__name__
-                    raise SuperJWTError(
-                        f"Curve {key_curve_name} "
-                        f"does not match algorithm's expected curve "
-                        f"{expected_curve_name}"
-                    )
+    def _explain_misfit(self, key: OKPKey) -> str:
+        return f"Key with the curve {key.curve_name} cannot be used with {self.name}"
 
     def sign(self, data: bytes, key: OKPKey) -> bytes:
         self.check_key_use(key, "sign")
@@ -445,15 +391,9 @@ class Ed25519Algorithm(EdDSAAlgorithm):
     default_encoded_headers = b"eyJhbGciOiJFZDI1NTE5IiwidHlwIjoiSldUIn0"
     default_encoded_headers_without_typ = b"eyJhbGciOiJFZDI1NTE5In0"
 
-    def __init__(self) -> None:
-        super().__init__(ed25519.Ed25519PrivateKey, ed25519.Ed25519PublicKey)
-
 
 class Ed448Algorithm(EdDSAAlgorithm):
     name = "Ed448"
     description = "EdDSA signature algorithm using Ed448 curve"
     default_encoded_headers = b"eyJhbGciOiJFZDQ0OCIsInR5cCI6IkpXVCJ9"
     default_encoded_headers_without_typ = b"eyJhbGciOiJFZDQ0OCJ9"
-
-    def __init__(self) -> None:
-        super().__init__(ed448.Ed448PrivateKey, ed448.Ed448PublicKey)

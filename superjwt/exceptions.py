@@ -1,7 +1,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from superjwt.utils import pydantic_validation_errors_to_str, trim_str
+from superjwt.utils import pydantic_validation_errors_to_str, show
 
 
 class SecurityWarning(UserWarning):
@@ -9,11 +9,13 @@ class SecurityWarning(UserWarning):
 
 
 class KeyLengthSecurityWarning(SecurityWarning):
-    """Base class for warnings of security issues."""
+    """Warning for a key that is too short, accepted because of allow_weak=True."""
 
 
 class SuperJWTError(Exception):
     """Base class for all SuperJWT related errors."""
+
+    error = "SuperJWT error"
 
     def __init__(self, message: str | None = None):
         if message is not None:
@@ -27,10 +29,22 @@ class InvalidTokenError(SuperJWTError):
 
     error = "Invalid token"
 
-    def __init__(self, message: str | None = None):
-        if message is not None:
-            self.error = message
-        super().__init__(self.error)
+
+class _ModelValidationError(InvalidTokenError):
+    """What a model has refused, with the details in 'validation_errors'."""
+
+    error = "Validation failed"
+
+    def __init__(
+        self,
+        message: str | None = None,
+        validation_errors: Sequence[Mapping[str, Any]] | None = None,
+    ):
+        self.validation_errors = list(validation_errors or [])
+        message = message or self.error
+        if self.validation_errors:
+            message += "\n" + pydantic_validation_errors_to_str(self.validation_errors)
+        super().__init__(message)
 
 
 class SignatureVerificationError(InvalidTokenError):
@@ -52,22 +66,10 @@ class InvalidHeadersError(InvalidTokenError):
     error = "Header data is invalid"
 
 
-class HeadersValidationError(InvalidHeadersError):
+class HeadersValidationError(_ModelValidationError, InvalidHeadersError):
     """Raised when a header validation fails."""
 
     error = "Header validation failed"
-
-    def __init__(
-        self,
-        message: str | None = None,
-        validation_errors: Sequence[Mapping[str, Any]] | None = None,
-    ):
-        self.error = message or self.error
-        self.validation_errors = list(validation_errors or [])
-        if validation_errors is not None:
-            self.error += "\n"
-            self.error += pydantic_validation_errors_to_str(validation_errors)
-        super().__init__(self.error)
 
 
 class AlgorithmMismatchError(InvalidHeadersError):
@@ -88,7 +90,7 @@ class UnknownKeyError(InvalidTokenError):
         super().__init__(
             "Token does not name its key with a 'kid', and there are several keys"
             if kid is None
-            else f"Token was signed with an unknown key {trim_str(kid, 64)!r}"
+            else f"Token was signed with an unknown key {show(kid, 64)}"
         )
 
     def __reduce__(self) -> tuple[Any, ...]:  # for copy and pickle
@@ -96,25 +98,15 @@ class UnknownKeyError(InvalidTokenError):
 
 
 class InvalidPayloadError(InvalidTokenError):
+    """Raised when the JWT payload is invalid."""
+
     error = "Payload data is invalid"
 
 
-class ClaimsValidationError(InvalidPayloadError):
+class ClaimsValidationError(_ModelValidationError, InvalidPayloadError):
     """Raised when a claim validation fails."""
 
     error = "Claims validation failed"
-
-    def __init__(
-        self,
-        message: str | None = None,
-        validation_errors: Sequence[Mapping[str, Any]] | None = None,
-    ):
-        self.error = message or self.error
-        self.validation_errors = list(validation_errors or [])
-        if validation_errors is not None:
-            self.error += "\n"
-            self.error += pydantic_validation_errors_to_str(validation_errors)
-        super().__init__(self.error)
 
 
 class TokenExpiredError(ClaimsValidationError):
@@ -142,4 +134,6 @@ class AlgorithmNotSupportedError(InvalidAlgorithmError):
 
 
 class InvalidKeyError(SuperJWTError):
+    """Raised when a key is refused, or cannot be used for what is asked."""
+
     error = "Key is invalid"

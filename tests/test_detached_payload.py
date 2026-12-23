@@ -12,7 +12,6 @@ from superjwt import (
     Alg,
     JWTBaseModel,
     JWTClaims,
-    OctKey,
     Validation,
     ValidationConfig,
     decode,
@@ -24,35 +23,18 @@ from superjwt.exceptions import (
     SignatureVerificationError,
     TokenExpiredError,
 )
-from superjwt.utils import urlsafe_b64encode
 
-
-SECRET_KEY = "test-secret-key-32-bytes-long!!!"
-
-NOW = int(datetime.now().timestamp())
-YESTERDAY = NOW - 24 * 3600
-TOMORROW = NOW + 24 * 3600
+from . import tokens
+from .tokens import DAY, SECRET_KEY, TOMORROW, YESTERDAY, forge
 
 
 def detach(payload: dict[str, Any] | bytes) -> bytes:
-    """Sign a payload as another JWT library would do, and leave it out of the token."""
-    if isinstance(payload, dict):
-        payload = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()
-    headers = urlsafe_b64encode(b'{"alg":"HS256","typ":"JWT"}')
-    signature = Alg.HS256.get_instance().sign(
-        headers + b"." + urlsafe_b64encode(payload), OctKey.import_key(SECRET_KEY)
-    )
-    return headers + b".." + urlsafe_b64encode(signature)
+    headers, _, signature = forge(payload).split(b".")
+    return headers + b".." + signature
 
 
 def read(compact: bytes, payload: Any, validation: Any = Validation.DEFAULT) -> Any:
-    return decode(
-        compact,
-        SECRET_KEY,
-        Alg.HS256,
-        with_detached_payload=payload,
-        validation=validation,
-    )
+    return tokens.read(compact, validation, with_detached_payload=payload)
 
 
 # ============================================================================
@@ -112,14 +94,20 @@ def test_payload_given_as_a_model_of_the_caller():
     class CustomClaims(JWTClaims):
         user_id: str
 
-    claims = CustomClaims(user_id="a", exp=YESTERDAY + 2 * 24 * 3600)
+    claims = CustomClaims(user_id="a", exp=TOMORROW)  # type: ignore[arg-type]
     compact = encode(claims, SECRET_KEY, Alg.HS256, detach_payload=True)
-    # its model is the default one
-    assert type(read(compact, claims)) is CustomClaims
-    # not another one
-    assert type(read(compact, claims, JWTClaims)) is JWTClaims
-    config = ValidationConfig(model=JWTClaims)
-    assert type(read(compact, claims, config)) is JWTClaims
+    # it is only a way to write the payload: the claims are validated as for any token
+    assert type(read(compact, claims)) is JWTClaims
+    assert type(read(compact, claims, CustomClaims)) is CustomClaims
+    assert type(read(compact, claims, JWTBaseModel)) is JWTBaseModel
+
+
+def test_payload_does_not_bring_its_settings_of_time():
+    claims = JWTClaims.model_construct(exp=YESTERDAY)
+    claims.set_leeway(7 * DAY)
+    with pytest.raises(TokenExpiredError):
+        read(detach({"exp": YESTERDAY}), claims)
+    read(detach({"exp": YESTERDAY}), claims, ValidationConfig(leeway=7 * DAY))
 
 
 def test_a_weaker_model_does_not_remove_the_checks():
@@ -249,7 +237,7 @@ def test_claims_read_are_the_signed_ones():
         role: str = Field("nobody", exclude=True)
 
     compact = detach({"sub": "user123"})
-    claims = read(compact, LoudHidden(sub="user123", role="admin"))
+    claims = read(compact, LoudHidden(sub="user123", role="admin"), LoudHidden)
     assert claims.role == "nobody"
 
 
@@ -292,11 +280,12 @@ def test_payload_which_cannot_be_written():
         {"a": "\ud800"},
         {"a": nested},
         "\ud800",
-        1,
-        [],
     ):
         with pytest.raises(InvalidPayloadError, match="cannot be written as JSON"):
             read(compact, payload)
+    for wrong_type in (1, [], object()):
+        with pytest.raises(TypeError, match="Expected str or bytes"):
+            read(compact, wrong_type)
 
 
 def test_missing_and_unexpected_payload():
@@ -310,9 +299,6 @@ def test_missing_and_unexpected_payload():
 
 
 def test_dict_without_validation_is_still_json():
-    for claims, error in (
-        ({"exp": datetime.now()}, TypeError),
-        ({"a": 1e999}, InvalidPayloadError),
-    ):
-        with pytest.raises(error):
+    for claims in ({"exp": datetime.now()}, {"a": 1e999}, {"a": {1, 2}}):
+        with pytest.raises(InvalidPayloadError, match="cannot be written as JSON"):
             encode(claims, SECRET_KEY, Alg.HS256, validation=Validation.DISABLE)

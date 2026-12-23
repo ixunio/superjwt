@@ -11,12 +11,19 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 
 from superjwt.exceptions import InvalidKeyError
-from superjwt.keys import ECKey, Key, OctKey, OKPKey, RSAKey
+from superjwt.keys import (
+    ECKey,
+    Key,
+    OctKey,
+    OKPKey,
+    RSAKey,
+    write_private_pem,
+    write_public_pem,
+)
 from superjwt.utils import (
     as_bytes,
-    encode_integer,
     parse_json_object,
-    trim_str,
+    show,
     urlsafe_b64decode,
     urlsafe_b64encode,
 )
@@ -46,10 +53,7 @@ def import_jwk(
     Raises an InvalidKeyError for anything that is not a correct key for signatures.
     """
     if isinstance(jwk, (str, bytes)):
-        document = _read_document(jwk)
-        if document is None:
-            raise InvalidKeyError("JWK is not a valid JSON object")
-        jwk = document
+        jwk = read_key_document(jwk, "JWK is not a valid JSON object")
     elif not isinstance(jwk, Mapping):
         raise InvalidKeyError("JWK must be a dict or a JSON text")
 
@@ -68,7 +72,7 @@ def import_jwk(
     elif key_type == "OKP":
         key = OKPKey.import_key(*_as_pem(jwk, _read_okp), allow_weak=allow_weak)
     else:
-        raise InvalidKeyError(f"JWK has an unsupported type 'kty': {_shown(key_type)}")
+        raise InvalidKeyError(f"JWK has an unsupported type 'kty': {show(key_type)}")
 
     for name in ("kid", "alg", "key_ops"):
         if name in jwk:
@@ -109,13 +113,15 @@ def jwk_thumbprint(key: Key) -> str:
 # from a JWK to a key
 
 
-def _read_document(text: str | bytes) -> dict[str, Any] | None:
+def read_key_document(text: str | bytes, message: str) -> dict[str, Any]:
+    """Read the JSON text of a JWK or of a set, or raise an InvalidKeyError."""
     try:
         return parse_json_object(as_bytes(text), unique_names=True)
     except (TypeError, ValueError):
-        # the caller raises, outside of this block: the original error can hold the whole
-        # text, so a private key, and it would stay attached to the new one
-        return None
+        pass
+    # raised here and not above: the original error can hold the whole text, so a private
+    # key, and it would stay attached to the new one
+    raise InvalidKeyError(message)
 
 
 def _decode_member(value: str) -> bytes | None:
@@ -123,10 +129,6 @@ def _decode_member(value: str) -> bytes | None:
         return urlsafe_b64decode(value.encode("ascii"))
     except ValueError:
         return None  # same as above
-
-
-def _shown(value: object) -> str:
-    return repr(trim_str(value, 32)) if isinstance(value, str) else str(type(value))
 
 
 def _read_bytes(jwk: Mapping[str, Any], name: str, size: int | None = None) -> bytes:
@@ -159,14 +161,9 @@ def _as_pem(
         loaded_key = read(jwk, is_private)
     except (ValueError, TypeError, UnsupportedAlgorithm):
         raise InvalidKeyError(f"JWK is not a correct {jwk['kty']} key") from None
-    pem = serialization.Encoding.PEM
     if is_private:
-        return loaded_key.private_bytes(
-            pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
-        ), None
-    return None, loaded_key.public_bytes(
-        pem, serialization.PublicFormat.SubjectPublicKeyInfo
-    )
+        return write_private_pem(loaded_key), None
+    return None, write_public_pem(loaded_key)
 
 
 def _read_rsa(
@@ -197,7 +194,7 @@ def _read_rsa(
 def _read_curve(jwk: Mapping[str, Any], supported: Mapping[str, Any]) -> Any:
     curve = jwk.get("crv")
     if not isinstance(curve, str) or curve not in supported:
-        raise InvalidKeyError(f"JWK has an unsupported curve 'crv': {_shown(curve)}")
+        raise InvalidKeyError(f"JWK has an unsupported curve 'crv': {show(curve)}")
     return supported[curve]
 
 
@@ -239,7 +236,7 @@ def _encode(data: bytes) -> str:
 
 
 def _encode_integer(value: int) -> str:
-    return _encode(encode_integer(value, value.bit_length()))
+    return _encode(value.to_bytes((value.bit_length() + 7) // 8, "big"))
 
 
 def _raw(public_key: ed25519.Ed25519PublicKey | ed448.Ed448PublicKey) -> bytes:
@@ -269,12 +266,10 @@ def _public_members(key: Key) -> dict[str, Any]:
                 }
         raise InvalidKeyError(f"Curve {ec_numbers.curve.name} is not supported")
     if isinstance(key, OKPKey):
-        public_key = key._get_or_derive_public_key()
-        is_ed25519 = isinstance(public_key, ed25519.Ed25519PublicKey)
         return {
             "kty": "OKP",
-            "crv": "Ed25519" if is_ed25519 else "Ed448",
-            "x": _encode(_raw(public_key)),
+            "crv": key.curve_name,
+            "x": _encode(_raw(key._get_or_derive_public_key())),
         }
     raise InvalidKeyError("An HMAC secret has no public part")
 

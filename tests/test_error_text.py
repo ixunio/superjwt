@@ -1,14 +1,33 @@
 """The text of an error often ends up in logs: it does not contain the claims."""
 
+import copy
+import pickle
 import traceback
 
 import pytest
 from pydantic import ValidationError
-from superjwt import Alg, JOSEHeader, JWTClaims, Validation, decode, encode
-from superjwt.exceptions import ClaimsValidationError, HeadersValidationError
+from superjwt import (
+    Alg,
+    JOSEHeader,
+    JWTClaims,
+    KeySet,
+    Validation,
+    decode,
+    encode,
+    import_jwk,
+)
+from superjwt.exceptions import (
+    ClaimsValidationError,
+    HeadersValidationError,
+    InvalidKeyError,
+    SuperJWTError,
+    TokenExpiredError,
+    UnknownKeyError,
+)
+
+from .tokens import SECRET_KEY
 
 
-SECRET_KEY = "test-secret-key-32-bytes-long!!!"
 EMAIL = "zoe@example.com"
 
 
@@ -60,3 +79,34 @@ def test_models_do_not_show_values_either():
         with pytest.raises(ValidationError) as exc:
             build()
         assert EMAIL not in str(exc.value)
+
+
+def test_document_of_keys_is_not_kept_in_the_error():
+    """The text can be a private key, given by mistake."""
+    cut = '{"kty":"oct","k":"' + EMAIL
+    for text in (cut, f"[{EMAIL!r}]", b"\xff" + EMAIL.encode()):
+        for read in (import_jwk, lambda text: KeySet.from_jwks(text, [Alg.RS256])):
+            with pytest.raises(InvalidKeyError, match="not a valid JSON object") as exc:
+                read(text)
+            assert exc.value.__cause__ is None
+            assert exc.value.__context__ is None
+
+
+def test_errors_can_be_copied():
+    """A framework can send an error from one process to another."""
+    details = [{"type": "missing", "loc": ("sub",), "msg": "Field required"}]
+    for error in (
+        SuperJWTError(),
+        InvalidKeyError("message"),
+        TokenExpiredError(),
+        ClaimsValidationError(validation_errors=details),
+        HeadersValidationError("message", validation_errors=details),
+        UnknownKeyError("a"),
+        UnknownKeyError(),
+    ):
+        for other in (pickle.loads(pickle.dumps(error)), copy.deepcopy(error)):
+            assert type(other) is type(error)
+            assert str(other) == str(error) != ""
+            assert other.error == error.error
+            for name in ("validation_errors", "kid"):
+                assert getattr(other, name, "none") == getattr(error, name, "none")

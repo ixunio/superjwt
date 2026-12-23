@@ -20,6 +20,7 @@ from superjwt.algorithms import (
     RS512Algorithm,
 )
 from superjwt.exceptions import AlgorithmNotSupportedError, InvalidAlgorithmError
+from superjwt.keys import EDDSA_MESSAGE
 
 
 MAX_TOKEN_BYTES: int = 16 * 1024  # 16 KB
@@ -27,6 +28,10 @@ MAX_TOKEN_BYTES: int = 16 * 1024  # 16 KB
 
 def set_max_token_bytes(max_bytes: int) -> None:
     """Set the maximum allowed size for JWT tokens in bytes."""
+    if isinstance(max_bytes, bool) or not isinstance(max_bytes, int):
+        raise TypeError("Maximum size must be a number of bytes")
+    if max_bytes <= 0:
+        raise ValueError("Maximum size must be a positive number of bytes")
     global MAX_TOKEN_BYTES
     MAX_TOKEN_BYTES = max_bytes
 
@@ -126,7 +131,5 @@ def get_cached_algorithm(algorithm_name: str) -> BaseJWSAlgorithm[Any]:
         )
     alg = ALGORITHMS[algorithm_name]
     if alg is None:
-        raise AlgorithmNotSupportedError(
-            f"JWS Algorithm '{algorithm_name}' is not yet implemented"
-        )
+        raise AlgorithmNotSupportedError(EDDSA_MESSAGE)
     return alg

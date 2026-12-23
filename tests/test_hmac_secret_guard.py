@@ -164,6 +164,7 @@ def test_content_of_a_key_file_stored_in_another_way(file: bytes):
         b"\xef\xbb\xbf" + file,
         b"\xff\xfe" + file.decode().encode("utf-16-le"),
         b"\xfe\xff" + file.decode().encode("utf-16-be"),
+        b"\xff\xfe" + encoded.decode().encode("utf-16-le"),
     ):
         refuse(data)
 

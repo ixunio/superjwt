@@ -18,7 +18,7 @@ from superjwt.shared import Alg, get_max_token_bytes
 from superjwt.utils import (
     as_bytes,
     parse_json_object,
-    trim_str,
+    show,
     urlsafe_b64decode,
     urlsafe_b64encode,
 )
@@ -27,7 +27,9 @@ from superjwt.validations import (
     JOSEHeader,
     Operation,
     Validation,
-    check_model_reads_a_token,
+    choose_headers_validation,
+    validate,
+    write_json,
 )
 
 
@@ -40,6 +42,7 @@ def jws_encode(
     headers_validation: HeadersValidation = Validation.DEFAULT,
     detach_payload: bool = False,
 ) -> bytes:
+    headers_model = choose_headers_validation(headers_validation, headers)
     key = prepare_signing_key(key, jws_algorithm)
 
     segments = []
@@ -50,19 +53,7 @@ def jws_encode(
     if headers is None:
         segments.append(jws_algorithm.default_encoded_headers)
     else:
-        validation = get_headers_validation(headers, headers_validation)
-        try:
-            _, headers_dict, _ = validation.run(headers, dump_dict=True)
-        except ValidationError as e:
-            raise HeadersValidationError(validation_errors=e.errors()) from e
-        check_algorithm_match(headers_dict.get("alg"), jws_algorithm)
-        try:
-            headers_json = json.dumps(
-                headers_dict, separators=(",", ":"), allow_nan=False
-            )
-        except ValueError as e:
-            raise InvalidHeadersError("Headers cannot be written as JSON") from e
-        segments.append(urlsafe_b64encode(headers_json.encode("utf-8")))
+        segments.append(encode_headers(headers, headers_model, jws_algorithm))
 
     # add payload
     segments.append(urlsafe_b64encode(payload_json.encode("utf-8")))
@@ -87,6 +78,7 @@ def jws_decode(
     headers_validation: HeadersValidation = Validation.DEFAULT,
     with_detached_payload: bytes | None = None,
 ) -> dict[str, Any]:
+    headers_model = choose_headers_validation(headers_validation)
     check_compact_size(compact)
 
     key = prepare_verifying_key(key, jws_algorithm)
@@ -104,16 +96,13 @@ def jws_decode(
     # the default headers of an algorithm are valid by construction, so they only need their
     # algorithm checked, unless the caller has given a model that can ask for more
     find_alg = Alg.find_from_encoded_headers(encoded_headers)
-    if find_alg is not None and any(
-        headers_validation is nothing_more
-        for nothing_more in (Validation.DEFAULT, Validation.DISABLE, None, JOSEHeader)
-    ):
+    if find_alg is not None and headers_model in (None, JOSEHeader):
         check_algorithm_match(find_alg, jws_algorithm)
 
     # run full header decoding and validation
     else:
         headers = decode_raw_headers(encoded_headers)
-        validate_headers_and_algorithm(headers, headers_validation, jws_algorithm)
+        validate_headers_and_algorithm(headers, headers_model, jws_algorithm)
 
     # decode signature
     signature = decode_raw_signature(encoded_signature)
@@ -125,6 +114,27 @@ def jws_decode(
     # nothing is read from the payload before this point, and what is read is what was
     # signed, for a detached payload too
     return decode_raw_payload(encoded_payload)
+
+
+def encode_headers(
+    headers: JOSEHeader | dict[str, Any],
+    model: type[JOSEHeader] | None,
+    jws_algorithm: BaseJWSAlgorithm[Key],
+) -> bytes:
+    if not isinstance(headers, (JOSEHeader, dict)):
+        raise TypeError("Headers must be a JOSEHeader instance, dict, or None")
+
+    try:
+        if model is not None:
+            headers = validate(headers, model, Operation.ENCODE)
+        headers_json = write_json(headers)
+    except ValidationError as e:
+        raise HeadersValidationError(validation_errors=e.errors()) from e
+    except ValueError as e:
+        raise InvalidHeadersError("Headers cannot be written as JSON") from e
+    # the algorithm as it is written, not as a model has it
+    check_algorithm_match(json.loads(headers_json).get("alg"), jws_algorithm)
+    return urlsafe_b64encode(headers_json.encode("utf-8"))
 
 
 def add_key_id(
@@ -233,31 +243,19 @@ def decode_raw_signature(encoded_signature: bytes) -> bytes:
         raise InvalidTokenError("Signature is not encoded as a valid Base64url") from e
 
 
-def get_headers_validation(
-    headers: JOSEHeader | dict[str, Any],
-    headers_validation: HeadersValidation,
-) -> Validation:
-    validation = Validation.get(headers, headers_validation, JOSEHeader, JOSEHeader)
-    if not issubclass(validation.model, JOSEHeader):
-        raise TypeError("The model for headers must inherit from JOSEHeader")
-    return validation
-
-
 def validate_headers_and_algorithm(
     headers: dict[str, Any],
-    headers_validation: HeadersValidation,
+    model: type[JOSEHeader] | None,
     jws_algorithm: BaseJWSAlgorithm[Key],
 ) -> None:
-    validation = get_headers_validation(headers, headers_validation)
-    if validation.enabled:
+    if model is not None:
         # a model cannot tell null from a missing header
         if headers.get("crit", ...) is None:
             raise HeadersValidationError("'crit' header must not be null")
         try:
-            validation.run(headers, operation=Operation.DECODE)
+            validate(headers, model, Operation.DECODE)
         except ValidationError as e:
             raise HeadersValidationError(validation_errors=e.errors()) from e
-        check_model_reads_a_token(validation.model)
 
     # the algorithm as it is in the token, not as a model has read it
     check_algorithm_match(headers.get("alg"), jws_algorithm)
@@ -268,9 +266,8 @@ def check_algorithm_match(
     jws_algorithm: BaseJWSAlgorithm[Key],
 ) -> None:
     if value != jws_algorithm.name:
-        shown = repr(trim_str(value, 16)) if isinstance(value, str) else type(value)
         raise AlgorithmMismatchError(
-            f"JWS algorithm {shown} does not match expected '{jws_algorithm.name}'"
+            f"JWS algorithm {show(value)} does not match expected '{jws_algorithm.name}'"
         )
 
 

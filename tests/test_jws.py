@@ -419,25 +419,19 @@ class TestValidation:
     def test_validate_headers_and_algorithm_valid(self):
         """Test validating valid headers."""
         headers = {"alg": "HS256", "typ": "JWT"}
-        validate_headers_and_algorithm(
-            headers, Validation.DEFAULT, Alg.HS256.get_instance()
-        )
+        validate_headers_and_algorithm(headers, JOSEHeader, Alg.HS256.get_instance())
         # Should not raise
 
     def test_validate_headers_and_algorithm_invalid(self):
         """Test validating invalid headers."""
         headers = {"alg": "HS256", "typ": 123}  # typ should be string
         with pytest.raises(HeadersValidationError):
-            validate_headers_and_algorithm(
-                headers, Validation.DEFAULT, Alg.HS256.get_instance()
-            )
+            validate_headers_and_algorithm(headers, JOSEHeader, Alg.HS256.get_instance())
 
     def test_validate_headers_disabled(self):
         """Test that validation can be disabled."""
         headers = {"alg": "HS256", "typ": 123}
-        validate_headers_and_algorithm(
-            headers, Validation.DISABLE, Alg.HS256.get_instance()
-        )
+        validate_headers_and_algorithm(headers, None, Alg.HS256.get_instance())
         # Should not raise error with validation disabled
 
     def test_check_algorithm_match_valid(self):

@@ -27,10 +27,8 @@ class TestAlgEnum:
 
     def test_get_instance_not_implemented(self):
         """Test that get_instance() raises AlgorithmNotSupportedError for unimplemented algorithms."""
-        # EdDSA is defined but not yet implemented (ALGORITHMS[EdDSA] = None)
-        with pytest.raises(
-            AlgorithmNotSupportedError, match=r"EdDSA.*not yet implemented"
-        ):
+        # EdDSA is defined but not supported (ALGORITHMS[EdDSA] = None)
+        with pytest.raises(AlgorithmNotSupportedError, match="replaced by 'Ed25519'"):
             Alg.EdDSA.get_instance()
 
     def test_get_instance_success(self):
@@ -155,9 +153,7 @@ class TestGetCachedAlgorithm:
 
     def test_get_cached_algorithm_not_implemented(self):
         """Test that get_cached_algorithm() raises AlgorithmNotSupportedError for unimplemented algorithms."""
-        with pytest.raises(
-            AlgorithmNotSupportedError, match=r"EdDSA.*not yet implemented"
-        ):
+        with pytest.raises(AlgorithmNotSupportedError, match="replaced by 'Ed25519'"):
             get_cached_algorithm("EdDSA")
 
     def test_get_cached_algorithm_returns_same_instance(self):
@@ -283,7 +279,7 @@ class TestALGORITHMS:
             assert isinstance(ALGORITHMS[alg_name], BaseJWSAlgorithm)
 
     def test_algorithms_dict_eddsa_is_none(self):
-        """Test that EdDSA algorithm is marked as not implemented (None)."""
+        """Test that EdDSA algorithm is marked as not supported (None)."""
         assert ALGORITHMS["EdDSA"] is None
 
     def test_algorithms_dict_has_expected_algorithms(self):

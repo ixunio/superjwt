@@ -7,7 +7,7 @@ import threading
 from typing import Any
 
 import pytest
-from superjwt import Alg, OctKey, Validation, decode, encode, inspect
+from superjwt import Alg, Validation, decode, encode, inspect
 from superjwt.exceptions import (
     AlgorithmMismatchError,
     ClaimsValidationError,
@@ -17,20 +17,8 @@ from superjwt.exceptions import (
     SuperJWTError,
 )
 from superjwt.jws import jws_decode
-from superjwt.utils import urlsafe_b64encode
 
-
-SECRET_KEY = "test-secret-key-32-bytes-long!!!"
-HEADERS = b'{"alg":"HS256","typ":"JWT"}'
-
-
-def forge(payload: bytes, headers: bytes = HEADERS) -> bytes:
-    """Sign a token as another JWT library would do, whatever it contains."""
-    signing_input = urlsafe_b64encode(headers) + b"." + urlsafe_b64encode(payload)
-    signature = Alg.HS256.get_instance().sign(
-        signing_input, OctKey.import_key(SECRET_KEY)
-    )
-    return signing_input + b"." + urlsafe_b64encode(signature)
+from .tokens import HEADERS, SECRET_KEY, forge
 
 
 @pytest.mark.parametrize("headers_validation", [Validation.DEFAULT, Validation.DISABLE])
@@ -63,7 +51,6 @@ def test_surrogate_pairs_and_escaped_escapes_are_read():
     assert decode(forge(data), SECRET_KEY, Alg.HS256).to_dict() == expected
 
 
-@pytest.mark.parametrize("headers_validation", [Validation.DISABLE, None])
 @pytest.mark.parametrize(
     "headers",
     [
@@ -79,15 +66,13 @@ def test_surrogate_pairs_and_escaped_escapes_are_read():
         b'{"_fields_set":1}',
     ],
 )
-def test_unusable_algorithm_without_headers_validation(
-    headers: bytes, headers_validation: Any
-):
+def test_unusable_algorithm_without_headers_validation(headers: bytes):
     with pytest.raises(AlgorithmMismatchError):
         decode(
             forge(b"{}", headers),
             SECRET_KEY,
             Alg.HS256,
-            headers_validation=headers_validation,
+            headers_validation=Validation.DISABLE,
         )
 
 

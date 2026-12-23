@@ -1,6 +1,5 @@
 """An option that is misspelled or out of range is never silently ignored."""
 
-import json
 import math
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -13,10 +12,10 @@ from superjwt import (
     JWTClaims,
     JWTDatetimeFloat,
     JWTDatetimeInt,
-    OctKey,
     ValidationConfig,
     decode,
     encode,
+    set_max_token_bytes,
 )
 from superjwt.exceptions import (
     ClaimsValidationError,
@@ -24,22 +23,9 @@ from superjwt.exceptions import (
     TokenExpiredError,
     TokenNotYetValidError,
 )
-from superjwt.utils import urlsafe_b64encode
+from superjwt.shared import get_max_token_bytes
 
-
-SECRET_KEY = "test-secret-key-32-bytes-long!!!"
-NOW = int(datetime.now(UTC).timestamp())
-
-
-def forge(payload: str | dict[str, Any]) -> bytes:
-    text = payload if isinstance(payload, str) else json.dumps(payload)
-    signing_input = b".".join(
-        urlsafe_b64encode(part) for part in (b'{"alg":"HS256"}', text.encode())
-    )
-    signature = Alg.HS256.get_instance().sign(
-        signing_input, OctKey.import_key(SECRET_KEY)
-    )
-    return signing_input + b"." + urlsafe_b64encode(signature)
+from .tokens import NOW, SECRET_KEY, forge
 
 
 # ============================================================================
@@ -65,9 +51,7 @@ def forge(payload: str | dict[str, Any]) -> bytes:
         {"leeway": timedelta(seconds=5)},
         {"allow_future_iat": "no"},
         {"allow_future_iat": 0},
-        {"enabled": None},
-        {"enabled": 0},
-        {"forward_pydantic_model": None},
+        {"enabled": True},
     ],
 )
 def test_option_that_cannot_be_understood(options: dict[str, Any]):
@@ -220,3 +204,55 @@ def test_dates_with_and_without_timezone_given_by_the_caller():
         JWTClaims(nbf=now + 2 * hour, exp=aware + hour)
     with pytest.raises(TokenExpiredError):
         JWTClaims(exp=now - hour)
+
+
+# ============================================================================
+# Other settings
+# ============================================================================
+
+
+@pytest.mark.parametrize(
+    ("max_bytes", "error"),
+    [
+        (0, ValueError),
+        (-1, ValueError),
+        (None, TypeError),
+        ("16384", TypeError),
+        (True, TypeError),
+        (math.inf, TypeError),
+    ],
+)
+def test_token_size_which_is_not_a_limit(max_bytes: Any, error: type[Exception]):
+    before = get_max_token_bytes()
+    with pytest.raises(error, match="Maximum size must be a"):
+        set_max_token_bytes(max_bytes)
+    assert get_max_token_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("durations", "error"),
+    [
+        ({}, ValueError),
+        ({"minutes": None}, ValueError),
+        ({"minutes": 0}, ValueError),
+        ({"hours": 1, "days": -1}, ValueError),
+        ({"days": math.nan}, ValueError),
+        ({"days": math.inf}, ValueError),
+        ({"minutes": True}, TypeError),
+        ({"minutes": "5"}, TypeError),
+        ({"minutes": timedelta(minutes=5)}, TypeError),
+    ],
+)
+def test_expiration_without_a_usable_duration(
+    durations: dict[str, Any], error: type[Exception]
+):
+    """Without any duration, the claims were already expired."""
+    with pytest.raises(error, match="Expiration"):
+        JWTClaims().with_expiration(**durations)
+
+
+def test_expiration_adds_the_durations():
+    claims = JWTClaims()
+    claims.spoof_time(datetime.fromtimestamp(NOW, UTC))
+    claims = claims.with_expiration(minutes=1, hours=0.5, days=2)
+    assert claims.to_dict() == {"exp": NOW + 60 + 1800 + 2 * 24 * 3600}

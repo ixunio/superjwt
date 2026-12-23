@@ -42,6 +42,8 @@ from superjwt.exceptions import (
 from superjwt.keyset import MAX_PUBLISHED_KEYS
 from superjwt.utils import urlsafe_b64encode
 
+from .tokens import forge
+
 
 RSA = RSAKey.generate(2048)
 OTHER_RSA = RSAKey.generate(2048)
@@ -57,14 +59,6 @@ def named(key: Any, kid: str | None, alg: str | None = None) -> Any:
 
 def published(key: Any, **members: Any) -> dict[str, Any]:
     return {**export_jwk(key), **members}
-
-
-def sign(key: Any, algorithm: Alg, headers: dict[str, Any], claims: Any = None) -> bytes:
-    """Sign a token with any header, also what encode() refuses."""
-    parts = [json.dumps(part).encode() for part in (headers, claims or CLAIMS)]
-    signing_input = b".".join(urlsafe_b64encode(part) for part in parts)
-    signature = algorithm.get_instance().sign(signing_input, key)
-    return signing_input + b"." + urlsafe_b64encode(signature)
 
 
 class TestOwnKeys:
@@ -196,13 +190,13 @@ class TestWhatTheTokenCanDo:
     KEYS = KeySet([named(RSA, "a", "RS256"), named(OTHER_RSA, "b", "RS256")])
 
     def test_wrong_name(self):
-        token = sign(RSA, Alg.RS256, {"alg": "RS256", "kid": "b"})
+        token = forge(CLAIMS, {"alg": "RS256", "kid": "b"}, RSA, Alg.RS256)
         with pytest.raises(SignatureVerificationError):
             decode_with_key_set(token, self.KEYS)
 
     @pytest.mark.parametrize("kid", ["c", "", "A", "a ", "a\0", "../a", "é", "x" * 500])
     def test_unknown_name(self, kid):
-        token = sign(RSA, Alg.RS256, {"alg": "RS256", "kid": kid})
+        token = forge(CLAIMS, {"alg": "RS256", "kid": kid}, RSA, Alg.RS256)
         with pytest.raises(UnknownKeyError) as caught:
             decode_with_key_set(token, self.KEYS)
         assert caught.value.kid == kid
@@ -210,21 +204,23 @@ class TestWhatTheTokenCanDo:
         assert isinstance(caught.value, InvalidTokenError)
 
     def test_name_is_escaped_in_the_error(self):
-        token = sign(RSA, Alg.RS256, {"alg": "RS256", "kid": "a\nroot logged in"})
+        token = forge(
+            CLAIMS, {"alg": "RS256", "kid": "a\nroot logged in"}, RSA, Alg.RS256
+        )
         with pytest.raises(UnknownKeyError) as caught:
             decode_with_key_set(token, self.KEYS)
         assert "\n" not in str(caught.value)
 
     def test_no_name(self):
         """The keys are never tried one after the other."""
-        token = sign(RSA, Alg.RS256, {"alg": "RS256"})
+        token = forge(CLAIMS, {"alg": "RS256"}, RSA, Alg.RS256)
         with pytest.raises(UnknownKeyError, match="does not name its key") as caught:
             decode_with_key_set(token, self.KEYS)
         assert caught.value.kid is None
 
     @pytest.mark.parametrize("kid", [None, 1, True, ["a"], {"a": 1}])
     def test_name_that_is_not_a_text(self, kid):
-        token = sign(RSA, Alg.RS256, {"alg": "RS256", "kid": kid})
+        token = forge(CLAIMS, {"alg": "RS256", "kid": kid}, RSA, Alg.RS256)
         for key_set in (self.KEYS, KeySet([named(RSA, None, "RS256")])):
             with pytest.raises(InvalidHeadersError):
                 decode_with_key_set(token, key_set)
@@ -244,7 +240,7 @@ class TestWhatTheTokenCanDo:
     def test_algorithm_is_the_one_of_the_key(self, algorithm):
         """RFC 8725, section 3.1. A PS256 signature by the right key is refused too."""
         real = Alg.PS256 if algorithm == "PS256" else Alg.RS256
-        token = sign(RSA, real, {"alg": algorithm, "kid": "a"})
+        token = forge(CLAIMS, {"alg": algorithm, "kid": "a"}, RSA, real)
         with pytest.raises((AlgorithmMismatchError, HeadersValidationError)):
             decode_with_key_set(token, self.KEYS)
         with pytest.raises(AlgorithmMismatchError):
@@ -269,11 +265,15 @@ class TestWhatTheTokenCanDo:
             {"x5u": "https://attacker.example/cert"},
             {"x5c": ["MII"]},
         ):
-            token = sign(attacker, Alg.RS256, {"alg": "RS256", "kid": "a", **headers})
+            token = forge(
+                CLAIMS, {"alg": "RS256", "kid": "a", **headers}, attacker, Alg.RS256
+            )
             with pytest.raises(SignatureVerificationError):
                 decode_with_key_set(token, self.KEYS)
             with pytest.raises(UnknownKeyError):
-                token = sign(attacker, Alg.RS256, {"alg": "RS256", "kid": "z", **headers})
+                token = forge(
+                    CLAIMS, {"alg": "RS256", "kid": "z", **headers}, attacker, Alg.RS256
+                )
                 decode_with_key_set(token, self.KEYS)
 
     @pytest.mark.parametrize("token", ["", ".", "..", "a.b", "a.b.c", "é.b.c", b"\xff.."])
@@ -293,7 +293,9 @@ class TestWhatTheTokenCanDo:
             role: str
 
         key = named(RSA, "a", "RS256")
-        token = encode({"exp": 1000, "role": "admin"}, key, "RS256", validation=None)
+        token = encode(
+            {"exp": 1000, "role": "admin"}, key, "RS256", validation=Validation.DISABLE
+        )
         with pytest.raises(ClaimsValidationError):
             decode_with_key_set(token, self.KEYS)
         before = datetime.fromtimestamp(900, UTC)
@@ -302,7 +304,7 @@ class TestWhatTheTokenCanDo:
         )
         assert isinstance(claims, Claims)
         assert claims.role == "admin"
-        no_type = sign(RSA, Alg.RS256, {"alg": "RS256", "kid": "a"})
+        no_type = forge(CLAIMS, {"alg": "RS256", "kid": "a"}, RSA, Alg.RS256)
         with pytest.raises(HeadersValidationError):
             decode_with_key_set(no_type, self.KEYS, headers_validation=Headers)
         detached = encode(CLAIMS, key, "RS256", detach_payload=True)
@@ -466,7 +468,7 @@ class TestNameWrittenByEncode:
         model = JOSEHeader(alg="ES256", typ="at+jwt")
         assert self.headers(model) == {"alg": "ES256", "typ": "at+jwt", "kid": "a"}
         assert model.kid is None
-        assert self.headers(given, headers_validation=None)["kid"] == "a"
+        assert self.headers(given, headers_validation=Validation.DISABLE)["kid"] == "a"
 
     def test_name_given_in_the_headers_is_kept(self):
         assert self.headers({"alg": "ES256", "kid": "b"})["kid"] == "b"

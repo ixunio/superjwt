@@ -1,6 +1,5 @@
 """The rules of the caller about headers always run."""
 
-import json
 from typing import Any, Literal
 
 import pytest
@@ -10,7 +9,6 @@ from superjwt import (
     JOSEHeader,
     JWTBaseModel,
     JWTClaims,
-    OctKey,
     Validation,
     ValidationConfig,
     decode,
@@ -21,25 +19,13 @@ from superjwt.exceptions import (
     HeadersValidationError,
     InvalidHeadersError,
 )
-from superjwt.utils import urlsafe_b64encode
 
-
-SECRET_KEY = "test-secret-key-32-bytes-long!!!"
-
-
-def forge(headers: dict[str, Any] | bytes) -> bytes:
-    """Sign a token as another JWT library would do, whatever its headers are."""
-    if isinstance(headers, dict):
-        headers = json.dumps(headers, separators=(",", ":")).encode("utf-8")
-    signing_input = urlsafe_b64encode(headers) + b"." + urlsafe_b64encode(b"{}")
-    signature = Alg.HS256.get_instance().sign(
-        signing_input, OctKey.import_key(SECRET_KEY)
-    )
-    return signing_input + b"." + urlsafe_b64encode(signature)
+from . import tokens
+from .tokens import SECRET_KEY, forge
 
 
 def read(headers: dict[str, Any] | bytes, validation: Any = Validation.DEFAULT) -> None:
-    decode(forge(headers), SECRET_KEY, Alg.HS256, headers_validation=validation)
+    tokens.read(forge(headers=headers), headers_validation=validation)
 
 
 # ============================================================================
@@ -55,7 +41,6 @@ class KeyIdHeader(JOSEHeader):
     kid: str
 
 
-@pytest.mark.parametrize("as_config", [False, True])
 @pytest.mark.parametrize("model", [AccessTokenHeader, KeyIdHeader])
 @pytest.mark.parametrize(
     "headers",
@@ -66,18 +51,18 @@ class KeyIdHeader(JOSEHeader):
     ],
 )
 def test_default_headers_do_not_skip_the_model(
-    headers: dict[str, Any], model: type[JOSEHeader], as_config: bool
+    headers: dict[str, Any], model: type[JOSEHeader]
 ):
     with pytest.raises(HeadersValidationError):
-        read(headers, ValidationConfig(model=model) if as_config else model)
+        read(headers, model)
     # the same headers are fine when nothing more is asked
-    for validation in (Validation.DEFAULT, Validation.DISABLE, None, JOSEHeader):
+    for validation in (Validation.DEFAULT, Validation.DISABLE, JOSEHeader):
         read(headers, validation)
 
 
 def test_model_accepts_what_it_describes():
     read({"alg": "HS256", "typ": "at+jwt"}, AccessTokenHeader)
-    read({"alg": "HS256", "typ": "JWT"}, ValidationConfig(model=JOSEHeader))
+    read({"alg": "HS256", "typ": "JWT"}, JOSEHeader)
     read({"alg": "HS256", "kid": "a"}, KeyIdHeader)
 
 
@@ -87,14 +72,7 @@ def test_every_validation_checks_the_algorithm():
 
         alg: Literal["HS256"] = Field("HS256", validation_alias="ignored")
 
-    for validation in (
-        Validation.DEFAULT,
-        Validation.DISABLE,
-        None,
-        JOSEHeader,
-        ValidationConfig(),
-        ValidationConfig(enabled=False),
-    ):
+    for validation in (Validation.DEFAULT, Validation.DISABLE, JOSEHeader):
         for headers in ({"alg": "HS512"}, {"alg": "HS512", "typ": "JWT", "a": 1}):
             with pytest.raises(AlgorithmMismatchError):
                 read(headers, validation)
@@ -102,19 +80,32 @@ def test_every_validation_checks_the_algorithm():
         read({"alg": "HS512"}, AnyAlgorithm)
 
 
-@pytest.mark.parametrize("model", [JWTBaseModel, JWTClaims])
-def test_model_must_know_the_headers(model: Any):
-    for validation in (model, ValidationConfig(model=model)):
-        with pytest.raises(TypeError, match="JOSEHeader"):
-            read({"alg": "HS256", "a": 1}, validation)
-        with pytest.raises(TypeError, match="JOSEHeader"):
+@pytest.mark.parametrize(
+    "validation",
+    [
+        JWTBaseModel,
+        JWTClaims,
+        ValidationConfig(),
+        ValidationConfig(model=JOSEHeader),
+        None,
+    ],
+)
+def test_model_must_know_the_headers(validation: Any):
+    """A ValidationConfig is about claims: headers have no time to check."""
+    for headers in ({"alg": "HS256"}, {"alg": "HS256", "a": 1}, b"not even headers"):
+        with pytest.raises(TypeError, match="inheriting from JOSEHeader"):
+            read(headers, validation)
+    for headers in (None, {"alg": "HS256"}, JOSEHeader(alg="HS256")):
+        with pytest.raises(TypeError, match="inheriting from JOSEHeader"):
             encode(
-                {},
-                SECRET_KEY,
-                Alg.HS256,
-                headers={"alg": "HS256"},
-                headers_validation=validation,
+                {}, SECRET_KEY, "HS256", headers=headers, headers_validation=validation
             )
+
+
+@pytest.mark.parametrize("headers", [[], "alg", b"{}", JWTClaims(), 0])
+def test_headers_of_another_type(headers: Any):
+    with pytest.raises(TypeError, match="Headers must be"):
+        encode({}, SECRET_KEY, "HS256", headers=headers)
 
 
 # ============================================================================
@@ -152,6 +143,8 @@ URL = "https://example.com/region"
         (AliasHeader, {URL: "eu", "crit": [URL]}),
         (AliasOrNameHeader, {URL: "eu", "crit": [URL]}),
         (AliasOrNameHeader, {"region": "eu", "crit": ["region"]}),
+        (ChoicesHeader, {"region": "eu", "crit": ["region"]}),
+        (ChoicesHeader, {"zone": "eu", "crit": ["zone"]}),
     ],
 )
 def test_critical_header_declared_by_the_model(
@@ -163,7 +156,7 @@ def test_critical_header_declared_by_the_model(
         SECRET_KEY,
         Alg.HS256,
         headers={"alg": "HS256", **headers},
-        headers_validation=None,
+        headers_validation=Validation.DISABLE,
     )
     decode(compact, SECRET_KEY, Alg.HS256, headers_validation=model)
     # nobody else understands it
@@ -188,7 +181,7 @@ def test_critical_header_declared_by_the_model(
             "'region', which is not decl",
         ),
         # not supported, so refused
-        (ChoicesHeader, {"region": "eu", "crit": ["region"]}, "missing 'region'"),
+        (ChoicesHeader, {"crit": ["zone"]}, "missing 'zone'"),
         (Base64Header, {"b64": False, "crit": ["b64"]}, "'b64', which is not supported"),
         (JOSEHeader, {"b64": False, "crit": ["b64"]}, "'b64', which is not declared"),
         (JOSEHeader, {"crit": []}, "non-empty"),

@@ -18,7 +18,7 @@ from superjwt.jws import (
 from superjwt.keys import Key
 from superjwt.keyset import KeySet
 from superjwt.shared import Alg
-from superjwt.utils import as_bytes, dump_json_object
+from superjwt.utils import as_bytes
 from superjwt.validations import (
     ClaimsValidation,
     HeadersValidation,
@@ -29,7 +29,10 @@ from superjwt.validations import (
     Operation,
     Validation,
     ValidationConfig,
-    check_model_reads_a_token,
+    choose_claims_validation,
+    construct_unvalidated,
+    validate,
+    write_json,
 )
 
 
@@ -54,15 +57,15 @@ def encode(
         algorithm (Algorithm): The algorithm to use for signing the JWT.
         headers (JOSEHeader | dict[str, Any] | None, opt.): Custom JWS headers to include
             in the JWT. Will use default JWS headers if not provided.
-        validation (type[JWTBaseModel] | ValidationConfig | Validation.Flags | None, opt.):
-            Validation configuration for claims. Can be a pydantic model class, a ValidationConfig
-            instance, Validation.DEFAULT (uses default validation), Validation.DISABLE (no validation),
-            or None (no validation).
-        headers_validation (type[JOSEHeader] | ValidationConfig | Validation.Flags | None, opt.):
-            Validation configuration for headers. Can be a pydantic model class, a ValidationConfig
-            instance, Validation.DEFAULT (uses default validation), Validation.DISABLE (no validation),
-            or None (no validation). Not used when there are no headers to validate: without
-            custom headers, and with a key that has no 'kid'.
+        validation (type[JWTBaseModel] | ValidationConfig | Validation.Flags, opt.):
+            How to validate the claims: with a model, with the options of a ValidationConfig,
+            with Validation.DEFAULT (the model of the claims, or JWTClaims for a dict), or not
+            at all with Validation.DISABLE.
+        headers_validation (type[JOSEHeader] | Validation.Flags, opt.):
+            How to validate the headers: with a model, with Validation.DEFAULT (the model of
+            the headers, or JOSEHeader for a dict), or not at all with Validation.DISABLE.
+            Not used when there are no headers to validate: without custom headers, and with
+            a key that has no 'kid'.
         detach_payload (bool, opt.): If True, indicates that the payload is detached from the JWT.
 
     Returns:
@@ -75,12 +78,11 @@ def encode(
     elif not isinstance(claims, (JWTBaseModel, dict)):
         raise TypeError("Claims must be a JWTBaseModel instance, dict, or None")
 
-    claims_validation = Validation.get(claims, validation, JWTClaims, JWTBaseModel)
-
+    model, time_settings = choose_claims_validation(validation, claims)
     try:
-        _, _, claims_json = claims_validation.run(
-            claims, operation=Operation.ENCODE, dump_json=True
-        )
+        if model is not None:
+            claims = validate(claims, model, Operation.ENCODE, time_settings)
+        claims_json = write_json(claims)
     except ValidationError as e:
         raise ClaimsValidationError(validation_errors=e.errors()) from e
     except ValueError as e:
@@ -149,14 +151,12 @@ def decode(
         compact (bytes | str): The JWT compact token to decode.
         key (Key | bytes | str): The key instance to verify the JWT signature.
         algorithm (Algorithm): The algorithm to use for verifying the JWT.
-        validation (type[JWTBaseModel] | ValidationConfig | Validation.Flags | None, opt.):
-            Validation configuration for claims. Can be a pydantic model class, a ValidationConfig
-            instance, Validation.DEFAULT (uses default validation), Validation.DISABLE (no validation),
-            or None (no validation).
-        headers_validation (type[JOSEHeader] | ValidationConfig | Validation.Flags | None, opt.):
-            Validation configuration for headers. Can be a pydantic model class, a ValidationConfig
-            instance, Validation.DEFAULT (uses default validation), Validation.DISABLE (no validation),
-            or None (no validation).
+        validation (type[JWTBaseModel] | ValidationConfig | Validation.Flags, opt.):
+            How to validate the claims: with a model, with the options of a ValidationConfig,
+            with Validation.DEFAULT (JWTClaims), or not at all with Validation.DISABLE.
+        headers_validation (type[JOSEHeader] | Validation.Flags, opt.):
+            How to validate the headers: with a model, with Validation.DEFAULT (JOSEHeader),
+            or not at all with Validation.DISABLE.
         with_detached_payload (JWTBaseModel | dict[str, Any] | bytes | str | None, opt.):
             Detached payload, if the token was encoded without its payload. Best given as the
             exact text that was received. A dict is written as JSON without spaces, with
@@ -167,8 +167,10 @@ def decode(
         JWTBaseModel: the claims, in an instance of the model used to validate them.
     """
 
+    model, time_settings = choose_claims_validation(validation)
+
     # verify the signature, then read the claims
-    claims_dict = jws_decode(
+    claims = jws_decode(
         compact,
         key,
         Alg.get_algorithm(algorithm),
@@ -178,27 +180,12 @@ def decode(
         else detached_payload_as_bytes(with_detached_payload),
     )
 
-    # validate claims. When the detached payload is an instance of the caller's own model,
-    # this model is the default one and brings its own time and leeway.
-    own_claims = (
-        with_detached_payload if isinstance(with_detached_payload, JWTClaims) else None
-    )
-    claims_validation = Validation.get(
-        claims_dict,
-        validation,
-        JWTClaims if own_claims is None else type(own_claims),
-        JWTBaseModel,
-        own_claims=own_claims,
-    )
+    if model is None:
+        return construct_unvalidated(JWTBaseModel, claims)
     try:
-        claims_pydantic, _, _ = claims_validation.run(
-            claims_dict, operation=Operation.DECODE
-        )
+        return validate(claims, model, Operation.DECODE, time_settings)
     except ValidationError as e:
         raise ClaimsValidationError(validation_errors=e.errors()) from e
-    check_model_reads_a_token(claims_validation.model)
-
-    return claims_pydantic
 
 
 # for type checkers: the claims are an instance of the model that validates them
@@ -279,12 +266,10 @@ def detached_payload_as_bytes(payload: DetachedPayload) -> bytes:
     if isinstance(payload, bytes):
         return payload
     try:
-        if isinstance(payload, JWTBaseModel):
-            payload = payload.to_json()
-        elif isinstance(payload, dict):
-            payload = dump_json_object(payload)
+        if isinstance(payload, (JWTBaseModel, dict)):
+            payload = write_json(payload)
         return as_bytes(payload)
-    except (TypeError, ValueError, RecursionError) as e:
+    except ValueError as e:
         raise InvalidPayloadError("Detached payload cannot be written as JSON") from e
 
 

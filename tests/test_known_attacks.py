@@ -1,11 +1,8 @@
 """The faults that were published for other JWT libraries, tried on this one."""
 
 import base64
-import hashlib
-import hmac
 import json
 import time
-from typing import Any
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -21,24 +18,15 @@ from superjwt import (
     export_jwk,
 )
 from superjwt.exceptions import SuperJWTError
-from superjwt.utils import is_pem_format, urlsafe_b64encode
+from superjwt.key_formats import is_pem_format
+from superjwt.utils import urlsafe_b64encode
+
+from .tokens import SECRET_KEY, forge
 
 
-SECRET = b"k" * 32
 RSA = RSAKey.generate(2048)
 EC = ECKey.generate("P-256")
 PEM = RSA.public_key
-
-
-def hs256(headers: Any, payload: Any, secret: bytes = SECRET) -> bytes:
-    """Sign anything with HMAC, without the library that is tested."""
-    parts = [
-        part if isinstance(part, bytes) else json.dumps(part).encode()
-        for part in (headers, payload)
-    ]
-    signing_input = b".".join(urlsafe_b64encode(part) for part in parts)
-    signature = hmac.new(secret, signing_input, hashlib.sha256).digest()
-    return signing_input + b"." + urlsafe_b64encode(signature)
 
 
 def public(encoding: str, layout: str) -> bytes:
@@ -68,7 +56,7 @@ JWK = json.dumps(export_jwk(RSA)).encode()
     ],
 )
 def test_public_key_used_as_hmac_secret(public_key):
-    token = hs256({"alg": "HS256"}, {"sub": "admin"}, public_key)
+    token = forge({"sub": "admin"}, key=public_key)
     with pytest.raises(SuperJWTError):
         decode(token, public_key, Alg.HS256)
     with pytest.raises(SuperJWTError):
@@ -86,12 +74,12 @@ def test_token_without_a_signature(name):
                 signature,
             )
         )
-        for key, alg in ((SECRET, Alg.HS256), (RSA, Alg.RS256), (EC, Alg.ES256)):
+        for key, alg in ((SECRET_KEY, Alg.HS256), (RSA, Alg.RS256), (EC, Alg.ES256)):
             for headers_validation in (Validation.DEFAULT, Validation.DISABLE):
                 with pytest.raises(SuperJWTError):
                     decode(token, key, alg, headers_validation=headers_validation)
     with pytest.raises(SuperJWTError):
-        encode({"sub": "admin"}, SECRET, "none")
+        encode({"sub": "admin"}, SECRET_KEY, "none")
 
 
 def test_ecdsa_signature_made_of_zeros():
@@ -107,7 +95,7 @@ def test_ecdsa_signature_made_of_zeros():
 
 def test_truncated_signatures():
     """A signature must be complete: a part of it can be guessed."""
-    for key, alg in ((SECRET, Alg.HS256), (RSA, Alg.RS256), (EC, Alg.ES256)):
+    for key, alg in ((SECRET_KEY, Alg.HS256), (RSA, Alg.RS256), (EC, Alg.ES256)):
         head, _, signature = encode({"sub": "me"}, key, alg).rpartition(b".")
         raw = base64.urlsafe_b64decode(signature + b"==")
         for size in (0, 1, 16, len(raw) - 1):
@@ -122,7 +110,7 @@ def test_truncated_signatures():
 def test_empty_or_short_secret(secret):
     raw = secret.encode() if isinstance(secret, str) else secret
     with pytest.raises(SuperJWTError):
-        decode(hs256({"alg": "HS256"}, {"sub": "admin"}, raw), secret, Alg.HS256)
+        decode(forge({"sub": "admin"}, key=raw), secret, Alg.HS256)
 
 
 def test_key_carried_by_the_token():
@@ -152,13 +140,13 @@ def test_key_carried_by_the_token():
 )
 def test_headers_that_must_be_refused(headers):
     with pytest.raises(SuperJWTError):
-        decode(hs256(headers, {"sub": "me"}), SECRET, Alg.HS256)
+        decode(forge({"sub": "me"}, headers), SECRET_KEY, Alg.HS256)
 
 
-@pytest.mark.parametrize("payload", [[1], "text", 5, None, True, b"", b"{", b"\xff"])
+@pytest.mark.parametrize("payload", [[1], '"text"', 5, None, True, b"", b"{", b"\xff"])
 def test_payload_that_is_not_an_object(payload):
     with pytest.raises(SuperJWTError):
-        decode(hs256({"alg": "HS256"}, payload), SECRET, Alg.HS256, validation=None)
+        decode(forge(payload), SECRET_KEY, Alg.HS256, validation=Validation.DISABLE)
 
 
 @pytest.mark.parametrize(
@@ -167,7 +155,7 @@ def test_payload_that_is_not_an_object(payload):
 @pytest.mark.parametrize("name", ["exp", "nbf", "iat"])
 def test_date_that_is_not_a_number(name, value):
     with pytest.raises(SuperJWTError):
-        decode(hs256({"alg": "HS256"}, {name: value}), SECRET, Alg.HS256)
+        decode(forge({name: value}), SECRET_KEY, Alg.HS256)
 
 
 def test_expired_token_cannot_be_revived():
@@ -181,7 +169,7 @@ def test_expired_token_cannot_be_revived():
         {"now": 0, "leeway": 1e9},
     ):
         with pytest.raises(SuperJWTError):
-            decode(hs256({"alg": "HS256"}, {**expired, **claims}), SECRET, Alg.HS256)
+            decode(forge({**expired, **claims}), SECRET_KEY, Alg.HS256)
     for leeway in (float("inf"), float("nan"), -1):
         with pytest.raises(ValueError):
             ValidationConfig(leeway=leeway)
@@ -189,7 +177,7 @@ def test_expired_token_cannot_be_revived():
 
 def test_other_spelling_of_a_token():
     """A list of revoked tokens must not be avoided by writing the token in another way."""
-    token = hs256({"alg": "HS256"}, {"sub": "me"})
+    token = forge({"sub": "me"})
     head, _, signature = token.rpartition(b".")
     last = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
     others = [token + b"=", token + b"\n", b" " + token, token + b".", token + b"A"]
@@ -197,7 +185,7 @@ def test_other_spelling_of_a_token():
     others = [other for other in others if other != token]
     for other in others:
         with pytest.raises(SuperJWTError):
-            decode(other, SECRET, Alg.HS256)
+            decode(other, SECRET_KEY, Alg.HS256)
 
 
 def test_input_made_to_be_slow():
@@ -208,9 +196,9 @@ def test_input_made_to_be_slow():
         "." * 16_000,
         "a" * 16_000,
         urlsafe_b64encode(b'{"a":' + b"[" * 11_000).decode() + ".e30.AAAA",
-        hs256({"alg": "HS256"}, b'{"a":' + b"[" * 11_000),
-        hs256({"alg": "HS256"}, b'{"exp":' + b"9" * 11_000 + b"}"),
+        forge(b'{"a":' + b"[" * 11_000),
+        forge(b'{"exp":' + b"9" * 11_000 + b"}"),
     ):
         with pytest.raises(SuperJWTError):
-            decode(token, OctKey.import_key(SECRET), Alg.HS256)
+            decode(token, OctKey.import_key(SECRET_KEY), Alg.HS256)
     assert time.process_time() - start < 5

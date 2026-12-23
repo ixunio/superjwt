@@ -21,10 +21,8 @@ from superjwt import (
     Alg,
     JOSEHeader,
     JWTClaims,
-    OctKey,
     Validation,
     ValidationConfig,
-    decode,
     encode,
     inspect,
 )
@@ -33,14 +31,10 @@ from superjwt.exceptions import (
     TokenExpiredError,
     TokenNotYetValidError,
 )
-from superjwt.utils import urlsafe_b64encode
+
+from .tokens import NOW, SECRET_KEY, TOMORROW, YESTERDAY, forge, read
 
 
-SECRET_KEY = "test-secret-key-32-bytes-long!!!"
-
-NOW = int(datetime.now(UTC).timestamp())
-YESTERDAY = NOW - 24 * 3600
-TOMORROW = NOW + 24 * 3600
 BEFORE_YESTERDAY = datetime.fromtimestamp(YESTERDAY - 60, UTC)
 
 # Every name which could mean something to the library, now or in version 0.8.0. The values
@@ -86,22 +80,6 @@ class CamelClaims(JWTClaims):
 class DelegationClaims(JWTClaims):
     act: JWTClaims | None = None
     chain: list[JWTClaims] | None = None
-
-
-def forge(payload: dict[str, Any], headers: dict[str, Any] | None = None) -> bytes:
-    """Sign a token as another JWT library would do, whatever it contains."""
-    signing_input = b".".join(
-        urlsafe_b64encode(json.dumps(part, separators=(",", ":")).encode("utf-8"))
-        for part in (headers or {"alg": "HS256", "typ": "JWT"}, payload)
-    )
-    signature = Alg.HS256.get_instance().sign(
-        signing_input, OctKey.import_key(SECRET_KEY)
-    )
-    return signing_input + b"." + urlsafe_b64encode(signature)
-
-
-def read(compact: bytes, validation: Any = Validation.DEFAULT, **kwargs: Any) -> Any:
-    return decode(compact, SECRET_KEY, Alg.HS256, validation=validation, **kwargs)
 
 
 # ============================================================================
@@ -156,7 +134,7 @@ def test_token_cannot_revive_the_claims_inside_it(names: dict[str, Any]):
 def test_names_are_ordinary_claims(names: dict[str, Any]):
     """They are kept like any claim that the library does not know."""
     payload = {"sub": "user123", "exp": TOMORROW, **names}
-    for validation in (Validation.DEFAULT, CustomClaims, Validation.DISABLE, None):
+    for validation in (Validation.DEFAULT, CustomClaims, Validation.DISABLE):
         claims = read(forge(payload), validation)
         assert claims.to_dict().items() >= payload.items()
         assert claims._get_time_settings() == JWTClaims()._get_time_settings()
@@ -256,13 +234,8 @@ def test_validator_that_renames_claims(names: dict[str, Any], model: type[JWTCla
 def test_model_with_a_claim_named_now():
     """The claim replaces the 'now' property of the model, not the clock."""
 
-    try:
-
-        class NowClaims(JWTClaims):
-            now: datetime | None = None  # type: ignore
-
-    except NameError:
-        pytest.skip("this version of pydantic refuses the model")
+    class NowClaims(JWTClaims):
+        now: datetime | None = None  # type: ignore
 
     payload = {"exp": YESTERDAY, "now": YESTERDAY - 60}
     with pytest.raises(TokenExpiredError):
@@ -280,9 +253,8 @@ def test_headers_with_claims():
         compact = forge({}, {"alg": "HS256", "exp": YESTERDAY, **names})
         with pytest.raises(TokenExpiredError):
             read(compact, headers_validation=ClaimsInHeader)
-        read(
-            compact, headers_validation=ValidationConfig(model=ClaimsInHeader, leeway=1e9)
-        )
+        compact = forge({}, {"alg": "HS256", "exp": TOMORROW, **names})
+        read(compact, headers_validation=ClaimsInHeader)
 
 
 # ============================================================================
@@ -377,18 +349,6 @@ def test_settings_of_an_instance():
     assert "settings" not in json.dumps(JWTClaims.model_json_schema())
     with pytest.raises(TokenExpiredError):
         JWTClaims(**claims.to_dict())
-
-
-def test_settings_of_an_instance_given_as_detached_payload():
-    claims = spoofed()
-    compact = encode(claims, SECRET_KEY, Alg.HS256, detach_payload=True)
-    assert read(compact, with_detached_payload=claims).to_dict() == claims.to_dict()
-    with pytest.raises(TokenExpiredError):
-        read(compact, with_detached_payload=claims.to_dict())
-    # the configuration of the call wins
-    config = ValidationConfig(now=datetime.now(UTC))
-    with pytest.raises(TokenExpiredError):
-        read(compact, config, with_detached_payload=claims)
 
 
 def test_configuration_wins_over_the_instance():

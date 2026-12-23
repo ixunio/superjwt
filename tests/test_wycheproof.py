@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from superjwt import KeySet, decode_with_key_set, import_jwk
+from superjwt import KeySet, Validation, decode_with_key_set, import_jwk
 from superjwt.exceptions import InvalidPayloadError, SuperJWTError
 
 
@@ -53,7 +53,12 @@ def load() -> list[Any]:
 def is_signature_accepted(keys: dict[str, Any], token: str) -> bool:
     try:
         key_set = KeySet([import_jwk(jwk) for jwk in keys.get("keys", [keys])])
-        decode_with_key_set(token, key_set, validation=None, headers_validation=None)
+        decode_with_key_set(
+            token,
+            key_set,
+            validation=Validation.DISABLE,
+            headers_validation=Validation.DISABLE,
+        )
     except InvalidPayloadError as e:
         return "not a valid JSON" in str(e) or "result in a mapping" in str(e)
     except SuperJWTError:
