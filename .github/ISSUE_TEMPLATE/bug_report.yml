@@ -1,0 +1,29 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Do not report a security issue here: use "Report a vulnerability" in the Security tab.
+        Never paste a real key or a real token.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: A short example that shows the problem
+      render: python
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Of SuperJWT, Python, pydantic and cryptography
+    validations:
+      required: true

@@ -1,8 +1,9 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from pydantic import Field
+
 from superjwt.exceptions import TokenExpiredError, TokenNotYetValidError
 from superjwt.jwt import decode, encode
 from superjwt.shared import Alg
@@ -18,15 +19,6 @@ from superjwt.validations import (
     Validation,
     ValidationConfig,
 )
-
-
-try:
-    from datetime import UTC
-except ImportError:
-    # Python 3.10 compatibility
-    from datetime import timezone
-
-    UTC = timezone.utc
 
 
 # ============================================================================

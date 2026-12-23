@@ -492,7 +492,7 @@ except TokenExpiredError:
 ///
 
 /// details | OAuth2.0 and short-lived JWT token
-In a production environment using OAuth2.0, a logged-in user (the client) typically receives a short-lived "Access Token" (e.g., 15 minutes). Instead of requiring a login every 15 minutes, the server can issue a new Access Token for the user. See the [OAuth2.0 Basic Example](integrations/oauth2.md) for real-world scenarios.
+In a production environment using OAuth2.0, a logged-in user (the client) typically receives a short-lived "Access Token" (e.g., 15 minutes). Instead of requiring a login every 15 minutes, the server can issue a new Access Token for the user.
 ///
 
 

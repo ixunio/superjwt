@@ -73,3 +73,6 @@ coverage.xml
 
 # local dev files
 dev_*
+
+# documentation built by mkdocs
+site/

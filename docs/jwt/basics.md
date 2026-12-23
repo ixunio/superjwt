@@ -5,7 +5,7 @@
 
 **JWT (JSON Web Token)** is an open standard ([RFC 7519](https://datatracker.ietf.org/doc/html/rfc7519)) that defines a compact, URL-safe way to transmit **claims** (a JSON object) between parties.
 
-In most real-world applications, a “JWT token” is a **signed token** (a JWS) whose payload follows the JWT claims conventions.
+In most real-world applications, a JWT is a **signed token** (a JWS) whose payload follows the JWT claims conventions.
 
 JWTs are commonly used for:
 
@@ -52,7 +52,7 @@ Relationship between JWT and JWS:
 
 - **JWS** provides the signing mechanism and structure
 - **JWT** defines the standard claims and semantics for the payload
-- A **JWT token** is typically a JWS token with JWT-formatted claims
+- What people call a **JWT** is typically a JWS token with JWT-formatted claims
 
 ---
 
@@ -68,7 +68,7 @@ All three parts are **Base64URL-encoded** and separated by dots (`.`).
 
 **Example token** (line breaks added for readability):
 
-```python
+```yaml
 eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9  # (1)
 .
 eyJzdWIiOiJ1c2VyMTIzIiwiaWF0IjoxNzM0MTM0NDAwfQ  # (2)
@@ -105,24 +105,24 @@ For a detailed breakdown of header fields and registered claims, see [JWT Conten
 
 ```mermaid
 graph TB
-    A["*headers* 
-    (JSON)"] --> B("Base64URL encode()")
-    C["*payload*
-    (JSON)"] --> D("Base64URL encode()")
-    D --> F["*payload*
-    (bytes)"]
-    B --> E["*headers*
-    (bytes)"]
-    E --> H("Algorithm.sign(
-      *headers*.*payload*, Key)")
+    A["`*header*
+    (JSON)`"] --> B("Base64URL encode")
+    C["`*payload*
+    (JSON)`"] --> D("Base64URL encode")
+    D --> F["`*payload*
+    (encoded)`"]
+    B --> E["`*header*
+    (encoded)`"]
+    E --> H("`Sign
+    *header.payload*`")
     F --> H
-    G["Key"] --> H
-    Y["Algorithm"] --> H
-    H --> I["*signature*
-    (bytes)"]
-    I --> J["Compact JWT token
-    *header.payload.signature*
-    (bytes)"]
+    G["`**Your** key`"] --> H
+    Y["`**Your** algorithm`"] --> H
+    H --> I("Base64URL encode")
+    I --> S["`*signature*
+    (encoded)`"]
+    S --> J["`Compact token
+    *header.payload.signature*`"]
     F --> J
     E --> J
 ```
@@ -133,7 +133,7 @@ graph TB
 2. Create the payload with JWT claims.
 3. Base64URL encode both the header and the payload.
 4. Concatenate them with a dot: `encoded_header.encoded_payload`.
-5. Sign this string using the algorithm specified in the header.
+5. Sign this string with your key and your algorithm, the one that the header names.
 6. Base64URL encode the signature.
 7. Concatenate all three parts: `header.payload.signature`.
 
@@ -141,38 +141,37 @@ graph TB
 
 ```mermaid
 graph TD
-    A[Compact JWT token] --> B[Split by dots]
-    B --> C["*headers*
-    (bytes)"]
-    B --> D["*payload*
-    (bytes)"]
-    B --> E["*signature*
-    (bytes)"]
-    C --> F["Base64URL decode()"]
-    D --> G["Base64URL decode()"]
-    H[Algorithm] --> I[Recreate Signature]
-    KK[Key] --> I
-    F --> I
-    G --> I
-    I --> J[Compare Signatures]
-    E --> J
-    J --> K{Match?}
-    K -->|Yes| L[Valid Token]
-    K -->|No| M[Invalid - Tampered!]
+    A["`Compact token
+    *header.payload.signature*`"] --> B["`Does the header name
+    **your** algorithm?`"]
+    H["`**Your** algorithm`"] --> B
+    B -->|Yes| I["`Is the signature of
+    *header.payload* correct?`"]
+    K["`**Your** key`"] --> I
+    I -->|Yes| G["`Decode the payload:
+    are the claims accepted?`"]
+    G -->|Yes| V["Valid token"]
+    B -->|No| R["Token refused"]
+    I -->|No| R
+    G -->|No| R
 ```
 
 **Steps:**
 
 1. Split the token by dots (`.`) into three parts.
-2. Base64URL decode the header and payload.
-3. Extract the algorithm from the header.
-4. Recreate the signature using:
-   - The decoded header and payload.
-   - The same secret or public key.
-   - The algorithm from the header.
-5. Compare the recreated signature with the provided signature.
-6. If they match → the token is **valid and genuine**.
-7. If they don't match → the token is **invalid or tampered with**.
+2. Take the key and the algorithm from **your own configuration**.
+3. Check that the `alg` of the header is this algorithm, and refuse the token otherwise.
+4. Verify the signature over `encoded_header.encoded_payload`, exactly as it was received:
+   - With HMAC, compute the signature again with the secret, and compare the two in constant time.
+   - With RSA, ECDSA and EdDSA, verify it with the public key.
+5. Only then decode the payload, and check its claims: is the token expired, does it come from
+   the expected issuer, is it meant for this application?
+
+/// danger | A token never chooses its algorithm
+Anyone can write anything in the header of a token. A program that verifies a token with the
+algorithm that its header names can be told to use `none`, or to use a public key as an HMAC
+secret, and so to accept a forged token. This is why `decode()` always asks for the algorithm.
+///
 
 ---
 
@@ -190,7 +189,7 @@ graph TD
 - **Privacy**: anyone can decode and read the payload.
 
 /// danger | Important Security Note
-JWT tokens are **signed, not encrypted**. The payload is only Base64URL-encoded, which means anyone can decode and read it. Never store sensitive information like passwords, credit card numbers, or private keys in JWT claims.
+JWTs are **signed, not encrypted**. The payload is only Base64URL-encoded, which means anyone can decode and read it. Never store sensitive information like passwords, credit card numbers, or private keys in JWT claims.
     
 If you need encryption, use **JWE (JSON Web Encryption)** instead, which SuperJWT may support in a future version.
 
@@ -233,15 +232,14 @@ This makes tokens safe to use in:
 **Example:**
 
 ```python
-# Standard Base64
-"Hello World!" → "SGVsbG8gV29ybGQh"
+import base64
 
-# Base64URL (no padding)
-"Hello World!" → "SGVsbG8gV29ybGQh"
+data = b"\xfb\xef\xff JWT"
 
-# With special characters
-"data+value/test=" → Standard: "ZGF0YSt2YWx1ZS90ZXN0PQ=="
-                   → Base64URL: "ZGF0YSt2YWx1ZS90ZXN0"
+print(base64.b64encode(data).decode())
+#> ++//IEpXVA==
+print(base64.urlsafe_b64encode(data).rstrip(b"=").decode())
+#> --__IEpXVA
 ```
 
 ---
@@ -257,7 +255,7 @@ Client Sends Token with Requests → Server Verifies Token → Access Granted
 
 ### 2. Single Sign-On (SSO)
 
-One JWT token can authenticate across multiple services without additional authentication:
+One token can authenticate across multiple services without additional authentication:
 
 ```
 Login at Service A → Get JWT → 
@@ -269,11 +267,15 @@ Access Service B (same JWT) → Access Service C (same JWT)
 Safely transmit information between parties:
 
 ```python
+from superjwt import Alg, decode, encode
+
+secret_key = "your-secret-key-of-len-32-bytes!"
+
 # Party A creates and signs a JWT
-token = superjwt.encode(claims={"data": "sensitive_info"}, key=secret_key)
+token = encode({"data": "some_info"}, secret_key, Alg.HS256)
 
 # Party B receives and verifies
-claims = superjwt.decode(token, key=secret_key)
+claims = decode(token, secret_key, Alg.HS256)
 # If verification succeeds, Party B knows:
 # 1. The token came from someone with the secret key
 # 2. The data hasn't been tampered with
@@ -285,7 +287,7 @@ claims = superjwt.decode(token, key=secret_key)
 
 **✅ Use JWT when:**
 
-- Building stateless, scalable APIs (see [FastAPI Integration](../integrations/fastapi.md)).
+- Building stateless, scalable APIs.
 - Implementing a microservices architecture.
 - Sharing authentication across domains.
 - Avoiding server-side session storage.

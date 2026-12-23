@@ -1,4 +1,5 @@
 import pytest
+
 from superjwt.algorithms import BaseJWSAlgorithm
 from superjwt.exceptions import AlgorithmNotSupportedError, InvalidAlgorithmError
 from superjwt.shared import (

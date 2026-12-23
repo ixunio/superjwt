@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -7,17 +7,9 @@ from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from pydantic import BaseModel, Field
+
 from superjwt.keys import AsymmetricKey, ECKey, OKPKey, RSAKey
 from superjwt.validations import JWTClaims, JWTDatetimeFloat, JWTDatetimeInt
-
-
-try:
-    from datetime import UTC
-except ImportError:
-    # Python 3.10 compatibility
-    from datetime import timezone
-
-    UTC = timezone.utc
 
 
 # ============================================================================

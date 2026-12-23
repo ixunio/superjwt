@@ -13,9 +13,11 @@ jobs:
   build-package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
 
@@ -25,7 +27,7 @@ jobs:
           python -m build
 
       - name: Upload distributions
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-dists
           path: dist/
@@ -40,13 +42,13 @@ jobs:
       url: https://test.pypi.org/project/superjwt/
     steps:
       - name: Retrieve release distributions
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: release-dists
           path: dist/
 
       - name: Publish release distributions to TestPyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           repository-url: https://test.pypi.org/legacy/
 
@@ -60,13 +62,13 @@ jobs:
       url: https://pypi.org/project/superjwt/
     steps:
       - name: Retrieve release distributions
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: release-dists
           path: dist/
 
       - name: Publish release distributions to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           repository-url: https://upload.pypi.org/legacy/
 
@@ -77,7 +79,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
       
@@ -87,31 +89,24 @@ jobs:
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
       
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
-      
-      - name: Set cache ID
-        run: echo "cache_id=$(date --utc '+%V')" >> $GITHUB_ENV
-      
-      - name: Cache documentation dependencies
-        uses: actions/cache@v4
-        with:
-          key: mkdocs-material-${{ env.cache_id }}
-          path: ~/.cache
-          restore-keys: |
-            mkdocs-material-
       
       - name: Install documentation dependencies
         run: pip install --group docs
       
       - name: Extract 'major.minor' version
         id: version
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
-          MAJOR_MINOR=$(echo "${{ github.event.release.tag_name }}" | grep -oP '^(?:v)?\K\d+\.\d+')
-          echo "major_minor=$MAJOR_MINOR" >> $GITHUB_OUTPUT
+          MAJOR_MINOR=$(echo "$TAG_NAME" | grep -oP '^(?:v)?\K\d+\.\d+')
+          echo "major_minor=$MAJOR_MINOR" >> "$GITHUB_OUTPUT"
           echo "📦 Deploying docs for version: $MAJOR_MINOR"
       
       - name: Deploy 'major.minor' documentation
-        run: mike deploy ${{ steps.version.outputs.major_minor }} latest --push --update-aliases
+        env:
+          MAJOR_MINOR: ${{ steps.version.outputs.major_minor }}
+        run: mike deploy "$MAJOR_MINOR" latest --push --update-aliases
 

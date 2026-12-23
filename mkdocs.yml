@@ -13,14 +13,9 @@ theme:
     - navigation.tabs
     - navigation.tabs.sticky
     - navigation.top
-    # - navigation.sections
     - navigation.expand
-    # - navigation.path
-    # - navigation.tracking
     - search.highlight
     - search.suggest
-    # - toc.integrate
-    # - content.tabs.link
     - content.code.annotate
     - content.code.copy
     - content.code.fold
@@ -34,14 +29,12 @@ theme:
     # Palette toggle for light mode
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      # primary: blue
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     # Palette toggle for dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      # primary: blue
       toggle:
         icon: material/brightness-4
         name: Switch to system preference
@@ -51,7 +44,6 @@ markdown_extensions:
       anchor_linenums: true
       line_spans: __span
       pygments_lang_class: true
-  # - pymdownx.inlinehilite
   - pymdownx.snippets:
       base_path:
         - docs
@@ -88,6 +80,9 @@ plugins:
     - search
     - mermaid2
 
+# to publish when they are written
+exclude_docs: integrations/
+
 nav:
   - Get Started:
     - 🙋 Documentation:
@@ -100,14 +95,8 @@ nav:
       - Basics: jwt/basics.md
       - JWT Content: jwt/content.md
       - Signing Algorithms: jwt/signing-algorithms.md
-  - Integrations:
-    - FastAPI Basic Example: integrations/fastapi.md
-    - Flask Basic Example: integrations/flask.md
-    - OAuth2.0 Basic Example: integrations/oauth2.md
   - Dev & Changelog:
     - 📝 Changelog: development/changelog.md
     - 🔢 About Versions: development/versions.md
-    # - 🤝 Contributing: development/contributing.md
-    # - 🚀 Release Process: development/release-process.md
   - JWT Playground 🕹️:
     - 🔗 Link: playground.md

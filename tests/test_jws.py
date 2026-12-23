@@ -1,6 +1,7 @@
 import json
 
 import pytest
+
 from superjwt import inspect
 from superjwt.exceptions import (
     AlgorithmMismatchError,

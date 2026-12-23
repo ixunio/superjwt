@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading from 0.8 (⚠️)
+
+These changes can ask for a change in your code:
+
+- Python 3.11, `cryptography` 48.0.1 and `pydantic` 2.11 are the oldest supported versions
+
+### New (✨)
+
+- Python 3.15 is supported
+
+### Changes (♻️)
+
+- `typing-extensions` is no longer a dependency
+
 ## v0.8.0 (2026-01-29)
 
 ### Changes (♻️)

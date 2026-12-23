@@ -1,6 +1,6 @@
 <div align="center">
 <picture>
-<img alt="SuperJWT full logo" src=https://raw.githubusercontent.com/ixunio/superjwt/main/docs/assets/logo-full-superjwt.png>
+<img alt="SuperJWT" src="https://raw.githubusercontent.com/ixunio/superjwt/main/docs/assets/logo-full-superjwt.png">
 </picture>
 <br />
 <em>
@@ -8,7 +8,8 @@ A modern implementation of JSON Web Token (JWT) for Python.
 <br />
 With powerful Pydantic validation features.
 </em>
-</p>
+<br />
+<br />
 
 <a href="https://github.com/ixunio/superjwt/actions?query=event%3Apush+workflow%3ACI+branch%3Amain++"><img alt="GitHub Actions workflow status on main branch" src="https://img.shields.io/github/actions/workflow/status/ixunio/superjwt/ci.yml?branch=main&logo=github-actions&logoColor=white&label=CI"></a>
 <a href="https://codecov.io/github/ixunio/superjwt"><img src="https://codecov.io/github/ixunio/superjwt/graph/badge.svg?token=RF0O8W5LKG"/></a>
@@ -20,14 +21,14 @@ With powerful Pydantic validation features.
 <br />
 <br />
 
-🔗 <a href="https://ixunio.github.io/superjwt/latest/"><strong>Documentation</a></strong>
+🔗 <a href="https://ixunio.github.io/superjwt/latest/"><strong>Documentation</strong></a>
 <br>
 🔗 <a href="https://jwt.how"><strong>JWT Playground</strong></a>
 </div>
 
 ## Overview & Installation
 
-SuperJWT is a minimalist JWT library for Python 3.10+ that combines the simplicity of JWT encoding/decoding with the power of [Pydantic](https://docs.pydantic.dev/latest/) validation. It supports JWS (JSON Web Signature) format, HMAC and asymmetric algorithms (RSA, ECDSA, EdDSA). SuperJWT includes advanced features like enhanced time integrity checks, compact token inspection, custom timestamp serialization, detached payload mode, time spoofing and more.
+SuperJWT is a minimalist JWT library for Python 3.11+ that combines the simplicity of JWT encoding/decoding with the power of [Pydantic](https://docs.pydantic.dev/latest/) validation. It supports JWS (JSON Web Signature) format, HMAC and asymmetric algorithms (RSA, ECDSA, EdDSA). SuperJWT includes advanced features like enhanced time integrity checks, compact token inspection, custom timestamp serialization, detached payload mode, time spoofing and more.
 
 **Key Features:**
 

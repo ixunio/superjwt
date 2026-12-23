@@ -1,0 +1,15 @@
+name: Feature request
+description: Something that SuperJWT could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need to do?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How would you like to write it?
+      render: python

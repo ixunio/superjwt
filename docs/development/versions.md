@@ -42,10 +42,10 @@ SuperJWT is designed to be lightweight, but it stands on the shoulders of giants
 ### ⇨ [Pydantic](https://docs.pydantic.dev/latest/)
 Core validation logic relies on **Pydantic v2**:
 
-- **Required**: `pydantic>=2.0.0`
+- **Required**: `pydantic>=2.11`
 
 ### ⇨ [pyca/cryptography](https://cryptography.io/en/latest/)
 
 Cryptography operations rely on the `cryptography` library:
 
-- **Required**: `cryptography>=43.0.0`
+- **Required**: `cryptography>=48.0.1`

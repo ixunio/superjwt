@@ -1,18 +1,17 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=77"]  # the first one that reads the license as below
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "superjwt"
 dynamic = ["version"]
 dependencies = [
-    "cryptography>=43.0.0",
-    "pydantic>=2",
-    "typing-extensions>=4.0.1",
+    "cryptography>=48.0.1",
+    "pydantic>=2.11",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [{name = "ixunio", email = "ixunio.dev@gmail.com"}]
-description = "A super simple JWT library for Python"
+description = "JSON Web Tokens (JWT) for Python, with claims validated by Pydantic"
 readme = "README.md"
 license = "MIT"
 classifiers = [
@@ -20,11 +19,11 @@ classifiers = [
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Internet :: WWW/HTTP",
     "Topic :: Security",
 ]
@@ -45,7 +44,9 @@ keywords = [
 
 [project.urls]
 Homepage = "https://github.com/ixunio/superjwt"
+Documentation = "https://ixunio.github.io/superjwt/latest/"
 Repository = "https://github.com/ixunio/superjwt.git"
+Issues = "https://github.com/ixunio/superjwt/issues"
 Changelog = "https://github.com/ixunio/superjwt/blob/main/CHANGELOG.md"
 
 [dependency-groups]
@@ -74,14 +75,16 @@ version = {attr = "superjwt._version.__version__"}
 
 [tool.ruff]
 line-length = 90
-target-version = "py310"
-src = ["superjwt", "tests"]
+target-version = "py311"
+src = ["."]
 exclude = [
     ".venv",
     ".git",
     "__pycache__",
     "dev_*",
 ]
+# keep docs code blocks as written (ruff >= 0.17 formats Markdown)
+extend-exclude = ["*.md"]
 show-fixes = true
 
 [tool.ruff.format]
@@ -103,9 +106,8 @@ select = [
     "TC",    # flake8-type-checking (type-checking imports)
 ]
 ignore = [
-    "E501",  # line length (handled by Black)
-    "N803",  # argument name should be lowercase
-    "N806",  # variable in function should be lowercase
+    "E501",  # line length: the formatter does it, except for long texts
+    "UP042", # StrEnum: it would change the text of an Alg, str(Alg.HS256)
 ]
 # Allow unused variables when underscore-prefixed.
 dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
@@ -120,9 +122,8 @@ split-on-trailing-comma = true
 lines-after-imports = 2
 
 [tool.mypy]
-# ... other mypy settings
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
-addopts = "-v -p no:warnings --cov=superjwt/ --cov-report=term-missing"
-python_files = "test_*.py"
+addopts = "-p no:warnings --cov=superjwt/ --cov-report=term-missing"
+testpaths = ["tests"]

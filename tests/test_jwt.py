@@ -1,9 +1,10 @@
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from pydantic import Field, ValidationError
+
 from superjwt import decode, encode, inspect
 from superjwt.exceptions import (
     AlgorithmMismatchError,
@@ -30,15 +31,6 @@ from superjwt.validations import (
 )
 
 from .conftest import JWTCustomClaims, check_claims_instance
-
-
-try:
-    from datetime import UTC
-except ImportError:
-    # Python 3.10 compatibility
-    from datetime import timezone
-
-    UTC = timezone.utc
 
 
 def test_encode_decode_default_claims(secret_key):

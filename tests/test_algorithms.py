@@ -2,6 +2,7 @@ import json
 
 import pytest
 from cryptography.hazmat.primitives import serialization
+
 from superjwt.algorithms import (
     Ed448Algorithm,
     Ed25519Algorithm,
