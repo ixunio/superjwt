@@ -1,6 +1,6 @@
 <div align="center">
 <picture>
-<img alt="SuperJWT full logo" src=https://raw.githubusercontent.com/ixunio/superjwt/main/docs/assets/logo-full-superjwt.png>
+<img alt="SuperJWT" src="https://raw.githubusercontent.com/ixunio/superjwt/main/docs/assets/logo-full-superjwt.png">
 </picture>
 <br />
 <em>
@@ -8,7 +8,8 @@ A modern implementation of JSON Web Token (JWT) for Python.
 <br />
 With powerful Pydantic validation features.
 </em>
-</p>
+<br />
+<br />
 
 <a href="https://github.com/ixunio/superjwt/actions?query=event%3Apush+workflow%3ACI+branch%3Amain++"><img alt="GitHub Actions workflow status on main branch" src="https://img.shields.io/github/actions/workflow/status/ixunio/superjwt/ci.yml?branch=main&logo=github-actions&logoColor=white&label=CI"></a>
 <a href="https://codecov.io/github/ixunio/superjwt"><img src="https://codecov.io/github/ixunio/superjwt/graph/badge.svg?token=RF0O8W5LKG"/></a>
@@ -20,22 +21,22 @@ With powerful Pydantic validation features.
 <br />
 <br />
 
-🔗 <a href="https://ixunio.github.io/superjwt/latest/"><strong>Documentation</a></strong>
+🔗 <a href="https://ixunio.github.io/superjwt/latest/"><strong>Documentation</strong></a>
 <br>
 🔗 <a href="https://jwt.how"><strong>JWT Playground</strong></a>
 </div>
 
 ## Overview & Installation
 
-SuperJWT is a minimalist JWT library for Python 3.11+ that combines the simplicity of JWT encoding/decoding with the power of [Pydantic](https://docs.pydantic.dev/latest/) validation. It supports JWS (JSON Web Signature) format, HMAC and asymmetric algorithms (RSA, ECDSA, EdDSA). SuperJWT includes advanced features like enhanced time integrity checks, compact token inspection, custom timestamp serialization, detached payload mode, time spoofing and more.
+SuperJWT is a minimalist JWT library for Python 3.11+ that combines the simplicity of JWT encoding/decoding with the power of [Pydantic](https://docs.pydantic.dev/latest/) validation. It signs and verifies tokens (JWS) with HMAC and asymmetric algorithms (RSA, ECDSA, EdDSA), checks their dates, reads and publishes keys (JWK and JWKS), and supports detached payloads, integer or float timestamps, and another current time for your tests.
 
 **Key Features:**
 
-- 🔐 **Secure by default** - JWS signature algorithm required.
-- 🪶 **Minimalist** - Clean, modern code with minimal dependencies.
+- 🔐 **Secure by default** - You always give the algorithm, weak keys are refused, and nothing is read from the claims before the signature is verified.
+- 🪶 **Minimalist** - Clean, modern code with two dependencies: Pydantic and `cryptography`.
 - 🔑 **Key rotation** - Several keys chosen by their `kid`, and JWKS support.
-- ✔️ **JWT validation** - Easy claims validation with Pydantic models.
-- 🏷️ **Type hints** - IDE autocompletion with your JWT claims or JOSE headers.
+- ✔️ **Claims validation** - Say what a token must contain with a Pydantic model.
+- 🏷️ **Fully typed** - `decode()` returns an instance of your own model, so your IDE knows its claims.
 
 **Install via pip:**
 
@@ -47,14 +48,12 @@ pip install superjwt
 
 ## Usage
 
-SuperJWT makes it easy to encode and decode JWT tokens with automatic validation and serialization. Here are the fundamental operations:
-
 ### Basic Usage 🐣
 
-Encode manually your claims from a `dict`. During decoding, validate your JWT content against a standard JWT claims Pydantic model.
+Encode your claims from a `dict`. When a token is decoded, its signature is verified, then its claims are validated with a Pydantic model of the standard claims.
 
 ```python
-from superjwt import Alg, JWTClaims, encode, decode
+from superjwt import Alg, JWTClaims, decode, encode
 
 secret_key = "your-secret-key-of-len-32-bytes!"
 
@@ -68,14 +67,13 @@ decoded: JWTClaims = decode(compact, secret_key, Alg.HS256)
 print(decoded.to_dict())
 #> {'iss': 'my-app', 'sub': 'John Doe'}
 print(decoded.sub)
-#> 'John Doe'
+#> John Doe
 ```
 
-Define dynamically your claims with Pydantic and easily include `'iat'` (Issued At) and `'exp'` (Expiration).
-Validate your JWT content automatically during encoding and decoding. 
+Or make your claims with the model, and add `'iat'` (Issued At) and `'exp'` (Expiration):
 
 ```python
-from superjwt import Alg, JWTClaims, encode, decode
+from superjwt import Alg, JWTClaims, decode, encode
 
 secret_key = "your-secret-key-of-len-32-bytes!"
 
@@ -84,111 +82,101 @@ claims = (
     .with_issued_at()
     .with_expiration(minutes=15)
 )
+compact = encode(claims, secret_key, Alg.HS256)
 
-compact: bytes = encode(claims, secret_key, Alg.HS256)
-
-decoded: JWTClaims = decode(compact, secret_key, Alg.HS256)
+decoded = decode(compact, secret_key, Alg.HS256)
 print(decoded.to_dict())
 #> {'iss': 'my-app', 'sub': 'John Doe', 'iat': 1767027483, 'exp': 1767028383}
 print(decoded.exp)
-#> 2025-12-29 17:13:03
+#> 2025-12-29 17:13:03+00:00
 ```
 
-### Custom Claims and Validation
+### Your Own Claims ✔️
 
-Redefine standard claims or define new custom ones. Validate automatically during encoding and decoding.
+Inherit from `JWTClaims` to say what a token must contain. Here, a token is refused if it never expires, or if it was issued by someone else or for another application:
 
 ```python
-from typing import Annotated
+from typing import Literal
 
-from pydantic import UUID4, Field, PlainSerializer
-from superjwt import Alg, JWTClaims, Validation, decode, encode
-from superjwt.exceptions import ClaimsValidationError
+from pydantic import UUID4
+from superjwt import Alg, JWTClaims, JWTDatetimeInt, decode, encode
+from superjwt.exceptions import InvalidTokenError
 
 secret_key = "your-secret-key-of-len-32-bytes!"
 
-class MyJWTClaims(JWTClaims):
-    # redefine 'sub' as required integer
-    sub: int = Field(default=...)
+class AccessToken(JWTClaims):
+    iss: Literal["my-auth-server"]
+    aud: Literal["my-api"]
+    exp: JWTDatetimeInt
+    user_id: UUID4
 
-    # new custom claim:  'user_id' is required and must be a valid UUIDv4 string
-    user_id: Annotated[UUID4, PlainSerializer(lambda v: str(v))]
-```
-
-```python
-# Example - Validation PASSING
-
-claims = (
-    MyJWTClaims(sub=123, user_id="b2a4c791-2cf4-4e41-9a20-8532129ff47c")
-    .with_expiration(minutes=15)
-)
+claims = {
+    "iss": "my-auth-server",
+    "aud": "my-api",
+    "exp": 4102444800,
+    "user_id": "b2a4c791-2cf4-4e41-9a20-8532129ff47c",
+}
 compact = encode(claims, secret_key, Alg.HS256)
-decoded: MyJWTClaims = decode(compact, secret_key, Alg.HS256, validation=MyJWTClaims)
-print(decoded.to_dict())
-#> {'sub': 123, 'exp': 1767027591, 'user_id': 'b2a4c791-2cf4-4e41-9a20-8532129ff47c'}
-```
+decoded = decode(compact, secret_key, Alg.HS256, validation=AccessToken)
+print(decoded.user_id)  # your IDE knows that it is a UUID
+#> b2a4c791-2cf4-4e41-9a20-8532129ff47c
 
-```python
-# Example - Validation FAILING
-
-# create an invalid pydantic claims
-invalid_claims = (
-    MyJWTClaims.model_construct(**{"sub": "John Doe", "user_id": "invalid-uuid-string"})
-    .with_issued_at()
-    .with_expiration(minutes=10)
-)
-
-# disable claims validation to create an "invalid" compact token
-invalid_compact = encode(
-    invalid_claims, secret_key, Alg.HS256, validation=Validation.DISABLE
-)
+for_another_api = encode({**claims, "aud": "another-api"}, secret_key, Alg.HS256)
 try:
-    decode(invalid_compact, secret_key, Alg.HS256, validation=MyJWTClaims)
-except ClaimsValidationError as e:
-    print("Claims validation error:", e)
-    #> Claims validation error: Claims validation failed
-    #    ('sub',) -> validation failed (int_parsing): 
-    #      Input should be a valid integer, unable to parse string as an integer
-    #    ('user_id',) -> validation failed (value_error):
-    #      Value error, badly formed hexadecimal UUID string
+    decode(for_another_api, secret_key, Alg.HS256, validation=AccessToken)
+except InvalidTokenError as e:
+    print(e)
+    #> Claims validation failed
+    #> ('aud',) -> validation failed (literal_error): Input should be 'my-api'
 ```
 
-### Compact Token Inspection
+By default, the issuer and the audience of a token are not checked, because only you know which ones you expect.
 
-> [!CAUTION]
-> When using `inspect()`, the JWT is not verified! Never trust the data until it is verified by `decode()`.
+### Asymmetric Keys and Key Rotation 🔑
+
+Sign with a private key, and give the public key to whoever verifies your tokens. With a set of keys, each token names its key, so you can replace a key without refusing the tokens that are still valid:
 
 ```python
-from superjwt import JWSToken, inspect
+from superjwt import Alg, KeySet, OKPKey, decode_with_key_set, encode
 
-compact = (
-    b"eyJhbGciOiJOb05lIiwidHlwIjoiSldUIn0"
-    b"."
-    b"eyJjYW5fSV90cnVzdF95b3UiOiJubyJ9"
-    b"."
-    b"BsUynvYTk4w4_TCS39qAUoovSmS7hJxG4fahZGK9RrY"
+old_key, new_key = OKPKey.generate("Ed25519"), OKPKey.generate("Ed25519")
+old_key.kid, new_key.kid = "2026-11", "2026-12"
+
+compact = encode({"sub": "John Doe"}, new_key, Alg.Ed25519)
+
+# the document to publish: the public keys, in the standard format (JWKS)
+published = KeySet([new_key, old_key]).to_jwks()
+
+# in the application that verifies the tokens
+keys = KeySet.from_jwks(published, algorithms=[Alg.Ed25519])
+print(decode_with_key_set(compact, keys).sub)
+#> John Doe
+```
+
+This also reads the keys that an identity provider publishes.
+
+### Token Inspection 🔎
+
+`inspect()` shows what a token contains, to debug.
+
+> ⚠️ **It does not verify the token.** Never trust its content before `decode()` has verified it.
+
+```python
+from superjwt import inspect
+
+token = inspect(
+    "eyJhbGciOiJOb05lIiwidHlwIjoiSldUIn0"
+    ".eyJjYW5fSV90cnVzdF95b3UiOiJubyJ9"
+    ".BsUynvYTk4w4_TCS39qAUoovSmS7hJxG4fahZGK9RrY"
 )
-
-token: JWSToken = inspect(compact)
-
-print(token.payload)
-#> {'can_I_trust_you': 'no'}
-
 print(token.headers)
 #> {'alg': 'NoNe', 'typ': 'JWT'}
+print(token.payload)
+#> {'can_I_trust_you': 'no'}
 ```
 
-<a href="https://ixunio.github.io/superjwt/latest/"><strong><em>See full documentation</em></strong></a>
+➡️ See the [full documentation](https://ixunio.github.io/superjwt/latest/).
 
-## Test
+## Contributing
 
-1. Clone repository
-
-2. Install dependencies
-    ```bash
-    pip install -e . --group test
-    ```
-3. Run tests
-    ```bash
-    pytest
-    ```
+Questions, bug reports and pull requests are welcome: see [CONTRIBUTING.md](https://github.com/ixunio/superjwt/blob/main/CONTRIBUTING.md). To report a security issue, see [SECURITY.md](https://github.com/ixunio/superjwt/blob/main/SECURITY.md).

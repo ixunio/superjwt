@@ -1,7 +1,7 @@
 
 # Signing Algorithms
 
-In a signed JWT (a JWS in compact form), the integrity of the token ultimately comes down to the signature. The `alg` header parameter tells verifiers **which signing algorithm** was used so they can verify the signature correctly.
+In a signed JWT (a JWS in compact form), the integrity of the token ultimately comes down to the signature. The `alg` header parameter tells verifiers **which signing algorithm** was used. A verifier must check that it is the one it expects, and never let the token choose it.
 
 This page explains the most common algorithm families, the trade-offs between them, and how to pick a reasonable default. If you want more context about how `alg`, `kid`, and other header fields fit into a token, see: [JWT Content](content.md).
 
@@ -95,7 +95,7 @@ Prefer RSA-PSS (`PS256`) over PKCS#1 v1.5 (`RS256`) when your ecosystem supports
 
 ### 2. ECDSA (Elliptic Curve Digital Signature Algorithm)
 
-ECDSA offers comparable security to RSA with **much smaller key sizes**, which usually yields smaller signatures but is slower.
+ECDSA offers comparable security to RSA with **much smaller keys and signatures**. Signing is much faster than with RSA, and verification is slower.
 
 The main operational footgun with ECDSA is that signing requires a fresh per-signature nonce. High-quality implementations handle this correctly, but nonce reuse (or biased randomness) can leak the private key.
 
@@ -130,7 +130,7 @@ If you’re choosing among asymmetric families, it helps to think in terms of in
 - ✅ Very widely supported; often the safest choice for interoperability.
 - ✅ Verification is commonly fast (useful because tokens are usually verified far more often than they’re signed).
 - ❌ Signatures are large compared to ECDSA/EdDSA.
-- ❌ Prefer `PS256` over `RS256` for new systems when possible; PSS is generally considered more robust and easier to implement correctly.
+- ❌ Signing is slow.
 
 **ECDSA (`ES256`/`ES384`/`ES512`)**
 
@@ -141,7 +141,7 @@ If you’re choosing among asymmetric families, it helps to think in terms of in
 **EdDSA (`Ed25519`/`Ed448`)** 👍👍👍
 
 - ✅ Deterministic and compact signatures.
-- ✅ Fast signing and verification with compact signatures.
+- ✅ Fast signing.
 - ❌ Support can be uneven in older JWT libraries and SaaS identity products (though it keeps improving).
 - ❌ Verification speed is slower than RSA, especially for Ed448, so verify-heavy workloads may not benefit.
 
@@ -158,7 +158,7 @@ Asymmetric signing is typically what you want once you have multiple verifiers o
 **What it costs**
 
 - More complex key management (rotation, publishing, `kid` selection)
-- Typically larger signatures and slower crypto than HMAC (especially with ECDSA)
+- Larger signatures and slower operations than HMAC
 
 ### When to use
 Use asymmetric algorithms when any of the following are true:
@@ -176,7 +176,7 @@ There isn’t a single "best" algorithm for every deployment. Good defaults depe
 These are strong, commonly safe defaults:
 
 - **Best default asymmetric**: `Ed25519` - fast, compact signatures, strong modern design.
-- **Best asymmetric for broad enterprise interoperability**: `RS256` (or `PS256` if supported) - widely supported, but larger and slower.
+- **Best asymmetric for broad enterprise interoperability**: `RS256` (or `PS256` if supported) - widely supported, but with large signatures that are slow to make.
 - **Best symmetric**: `HS256` - simplest and fastest, but only appropriate when sharing a secret across verifiers is acceptable.
 
 When in doubt, decide based on:
@@ -194,10 +194,10 @@ Real performance depends on hardware and crypto backends, but this table capture
 | Algorithm family | Sign speed | Verify speed | Signature size | Interop |
 |---|---|---|---|---|
 | HMAC (`HS256/384/512`) | Fastest | Fastest | Small | Excellent |
-| EdDSA (`Ed25519`/`Ed448`) | Fast | Fast | Small | Good (improving) |
-| ECDSA (`ES256/384/512`) | Medium | Medium | Small | Good |
-| RSA-PSS (`PS256/384/512`) | Slow | Medium | Large | Medium |
-| RSA v1.5 (`RS256/384/512`) | Slow | Medium | Large | Excellent |
+| EdDSA (`Ed25519`/`Ed448`) | Fast | Medium | Small | Good (improving) |
+| ECDSA (`ES256/384/512`) | Fast | Medium | Small | Good |
+| RSA-PSS (`PS256/384/512`) | Slow | Fast | Large | Medium |
+| RSA v1.5 (`RS256/384/512`) | Slow | Fast | Large | Excellent |
 
 ### Picking an algorithm by scenario
 
@@ -230,7 +230,7 @@ Good algorithm choice helps, but most JWT failures in real systems come from con
 
 1. **Never accept `none`**
 
-      The `none` algorithm produces an unsigned token. That’s almost never what you want for authentication. SuperJWT blocks `none` by default.
+      The `none` algorithm produces an unsigned token. That’s almost never what you want for authentication. SuperJWT does not implement `none`: no option enables it.
 
 2. **Use strong keys**
 

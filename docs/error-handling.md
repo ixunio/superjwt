@@ -1,4 +1,4 @@
-SuperJWT provides specific exceptions or warnings in different scenarios.
+SuperJWT has its own exceptions and warnings, all in `superjwt.exceptions`.
 
 ## Exceptions
 
@@ -59,7 +59,25 @@ The base exception of the SuperJWT library. It can be used to catch all SuperJWT
 ### `InvalidTokenError`
 <small>*inherits from `SuperJWTError`*</small>
 
-Generic error when token is invalid (bad format, cannot be verified, cannot be validated).
+The token must be refused, whatever the reason: its format, its signature or its content. This is the error to catch around `decode()`:
+
+```python
+from superjwt import Alg, JWTClaims, decode
+from superjwt.exceptions import InvalidTokenError
+
+secret_key = "your-secret-key-of-len-32-bytes!"
+
+def authenticate(compact: str) -> JWTClaims | None:
+    try:
+        return decode(compact, secret_key, Alg.HS256)
+    except InvalidTokenError:
+        return None  # answer with "401 Unauthorized"
+
+print(authenticate("invalid-token-format"))
+#> None
+```
+
+The other errors are not the fault of the token: an [`InvalidKeyError`](#invalidkeyerror) or an [`InvalidAlgorithmError`](#invalidalgorithmerror) comes from your configuration, and a `TypeError` or a `ValueError` from your code.
 
 /// details | Code Example
     type: example
@@ -107,7 +125,7 @@ try:
     decode(forged, secret_key, Alg.HS256)
 except SignatureVerificationError as e:
     print(e)
-    #> Signature verification failed, the token may have been tampered with!
+    #> Signature verification failed, the token may have been tampered with
 ```
 ///
 
@@ -127,7 +145,7 @@ try:
     decode(compact, wrong_key, Alg.HS256)
 except SignatureVerificationError as e:
     print(e)
-    #> Signature verification failed, the token may have been tampered with!
+    #> Signature verification failed, the token may have been tampered with
 ```
 ///
 
@@ -138,7 +156,7 @@ except SignatureVerificationError as e:
 ### `InvalidHeadersError`
 <small>*inherits from `InvalidTokenError`*</small>
 
-Raised when JWT headers are malformed or contain invalid values.
+Raised when the headers cannot be read or written, or are refused.
 
 /// details | Code Example
     type: example
@@ -154,11 +172,10 @@ parts = valid_token.split(b".")
 invalid_compact = b".".join([b"!!!invalid-base64!!!", parts[1], parts[2]])
 
 try:
-    # Create a token with invalid b64 header which is not supported
     decode(invalid_compact, secret_key, Alg.HS256)
 except InvalidHeadersError as e:
     print(e)
-    #> Headers are not encoded as a valid Base64url
+    #> Headers are not valid Base64url
 ```
 ///
 
@@ -201,7 +218,7 @@ Raised when the algorithm in the JWT header doesn't match the expected algorithm
     type: example
 
 ```python
-from superjwt import Alg, JOSEHeader, Validation, decode, encode, inspect
+from superjwt import Alg, Validation, decode, inspect
 from superjwt.exceptions import AlgorithmMismatchError
 
 secret_key = "your-secret-key-of-len-32-bytes!"
@@ -214,7 +231,7 @@ compact = (
     "Mp0Pcwsz5VECK11Kf2ZZNF_SMKu5CgBeLN9ZOP04kZo"
 )
 print(inspect(compact).headers["alg"])
-#> 'HS512'
+#> HS512
 
 try:
     # Decode expecting HS256 but header says HS512
@@ -266,26 +283,25 @@ Raised when the payload is not valid JSON or not a proper mapping (dict). The pa
     type: example
 
 ```python
-from superjwt import Alg, OctKey, decode
+from superjwt import Alg, decode
 from superjwt.exceptions import InvalidPayloadError
-from superjwt.utils import urlsafe_b64encode
 
 secret_key = "your-secret-key-of-len-32-bytes!"
 
-# Create a token whose payload is signed, but is not a JSON object
-header = urlsafe_b64encode(b'{"alg": "HS256", "typ": "JWT"}')
-payload = urlsafe_b64encode(b"not-valid-json")
-signature = Alg.HS256.get_instance().sign(
-    header + b"." + payload, OctKey.import_key(secret_key)
+# The signature of this token is correct, but its payload is the text "not-valid-json"
+malformed_token = (
+    b"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+    b"."
+    b"bm90LXZhbGlkLWpzb24"
+    b"."
+    b"9xK6GWzWNvp-jK49SfyWxy0eBJBFvFqKgGbqQNwKWmQ"
 )
-
-malformed_token = header + b"." + payload + b"." + urlsafe_b64encode(signature)
 
 try:
     decode(malformed_token, secret_key, Alg.HS256)
 except InvalidPayloadError as e:
     print(e)
-    #> payload segment is not a valid JSON
+    #> Payload is not valid JSON
 ```
 ///
 
@@ -512,8 +528,8 @@ Raised when a key is refused: its format is not valid, it does not fit the selec
     type: example
 
 ```python
+from superjwt import OctKey
 from superjwt.exceptions import InvalidKeyError
-from superjwt.keys import OctKey
 
 # Create a fake PEM-formatted key (asymmetric key format)
 pem_key = b"""-----BEGIN RSA PRIVATE KEY-----
@@ -525,8 +541,8 @@ try:
     OctKey.import_key(pem_key)
 except InvalidKeyError as e:
     print(e)
-    #> The specified key is an asymmetric key or x509 certificate 
-    #>   and should not be used as an HMAC secret.
+    #> The specified key is an asymmetric key or x509 certificate
+    #>   and must not be used as an HMAC secret
 ```
 ///
 
@@ -562,9 +578,9 @@ with warnings.catch_warnings(record=True) as w:
     weak_key = "short"  # Only 5 bytes
     OctKey.import_key(weak_key, allow_weak=True)
     
-    # Check if SecurityWarning was raised
-    if len(w) > 0 and issubclass(w[-1].category, KeyLengthSecurityWarning):
-        print(w[-1].message)
-        #> HMAC key size is 40 bits. Key size must be >= 256 bits for security
+    print(w[-1].category is KeyLengthSecurityWarning)
+    #> True
+    print(w[-1].message)
+    #> HMAC key size is 40 bits. Key size must be >= 256 bits for security
 ```
 ///

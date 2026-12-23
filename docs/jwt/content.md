@@ -58,7 +58,7 @@ These are a set of predefined claims which are not mandatory but recommended, to
 | `jti` | JWT ID | `str` | Provides a unique identifier for the JWT. Useful for preventing replay attacks. |
 
 /// note | NumericDate
-JWT time fields (`iat`, `exp`, `nbf`) are defined as **timestamps** values (seconds since Unix epoch). Many systems use integers; some allow floats.
+JWT time fields (`iat`, `exp`, `nbf`) are defined as **timestamps** (seconds since Unix epoch). Many systems use integers; some allow floats.
 ///
 
 ### Public Claims
@@ -67,7 +67,7 @@ These can be defined at will by those using JWTs. However, to avoid collisions, 
 
 ### Private Claims
 
-These are custom claims created to share information between parties that agree on using them and are neither registered or public claims.
+These are custom claims created to share information between parties that agree on using them and are neither registered nor public claims.
 
 **Example:**
 
@@ -105,11 +105,11 @@ JWTs are signed, not encrypted. Anyone who can read the token can decode and ins
 
 ## 3. Signature
 
-The signature is the third part of the JWT. It is used to verify that the sender of the JWT is who it says it is and to ensure that the message wasn't changed along the way.
+The signature is the third part of the JWT. It proves that the token was issued by someone who has the key, and that it wasn't changed along the way.
 
 ### Creation Process
 
-To create the signature part, you have to take the encoded header, the encoded payload, a secret, the algorithm specified in the header, and sign that.
+The signature is computed over the encoded header and the encoded payload, with a key and an algorithm. The header names this algorithm.
 
 For example, with HMAC SHA-256, the signature is computed over the ASCII bytes of `base64url(header) + "." + base64url(payload)`:
 
@@ -122,20 +122,19 @@ HMACSHA256(
 
 ### Verification Process
 
-When a server receives a JWT, it can verify the signature by:
+When a server receives a JWT, it verifies the signature by:
 
-1. Taking the header and payload from the received token
-2. Using the same algorithm and secret key
-3. Re-calculating the signature
-4. Comparing the calculated signature with the signature in the token
+1. Taking the key and the algorithm from its own configuration, never from the token
+2. Checking that the header names this algorithm
+3. Verifying the signature over the encoded header and payload, as they were received
 
-If the signatures match, the token has not been tampered with and was signed with the expected key.
+If the signature is correct, the token has not been tampered with and was signed with the expected key. The claims can then be read and checked. See [JWT Basics](basics.md#token-verification-decode) for the details.
 
 ### Security Implications
 
 - **Integrity**: The signature ensures that the header and payload have not been modified.
-- **Authentication**: If a shared secret (HMAC) is used, it verifies that the sender has the secret. If a private key (RSA/ECDSA) is used, it verifies that the sender has the private key.
-- **Non-repudiation**: With asymmetric keys, the sender cannot deny signing the token.
+- **Authentication**: The issuer of the token has the shared secret (HMAC), or the private key (RSA, ECDSA, EdDSA). Whoever sends the token can have copied it.
+- **Non-repudiation**: With asymmetric keys, the issuer cannot deny signing the token.
 
 ---
 
