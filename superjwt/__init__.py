@@ -1,8 +1,8 @@
 from superjwt._version import __version__
-from superjwt.jws import JWSToken
+from superjwt.algorithms import Alg
+from superjwt.jws import JWSToken, set_max_token_bytes
 from superjwt.jwt import decode, encode, inspect
-from superjwt.keys import ECKey, OctKey, OKPKey, RSAKey
-from superjwt.shared import Alg, set_max_token_bytes
+from superjwt.keys import ECKey, Key, OctKey, OKPKey, RSAKey
 from superjwt.validations import (
     JOSEHeader,
     JWTBaseModel,
@@ -23,6 +23,7 @@ __all__ = [
     "JWTClaims",
     "JWTDatetimeFloat",
     "JWTDatetimeInt",
+    "Key",
     "OKPKey",
     "OctKey",
     "RSAKey",

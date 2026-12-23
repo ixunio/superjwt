@@ -3,6 +3,7 @@ import json
 import pytest
 
 from superjwt import inspect
+from superjwt.algorithms import Alg
 from superjwt.exceptions import (
     AlgorithmMismatchError,
     HeadersValidationError,
@@ -20,16 +21,17 @@ from superjwt.jws import (
     decode_raw_payload,
     decode_raw_signature,
     extract_parts,
+    get_max_token_bytes,
     jws_decode,
     jws_encode,
     make_signing_input,
     prepare_signing_key,
     prepare_verifying_key,
+    set_max_token_bytes,
     validate_headers_and_algorithm,
     verify_signature,
 )
 from superjwt.keys import ECKey, OctKey, OKPKey, RSAKey
-from superjwt.shared import Alg, set_max_token_bytes
 from superjwt.utils import urlsafe_b64encode
 from superjwt.validations import JOSEHeader, Validation
 
@@ -153,7 +155,7 @@ class TestJWSEncode:
         compact = jws_encode(
             None,
             claims_fixed_dt.to_json(),
-            b"my-secret-key-bytes-32-long!",
+            b"my-secret-key-which-is-long-enough",
             Alg.HS256.get_instance(),
         )
         assert isinstance(compact, bytes)
@@ -163,7 +165,7 @@ class TestJWSEncode:
         compact = jws_encode(
             None,
             claims_fixed_dt.to_json(),
-            "my-secret-key-string",
+            "my-secret-key-which-is-long-enough",
             Alg.HS256.get_instance(),
         )
         assert isinstance(compact, bytes)
@@ -190,7 +192,7 @@ class TestJWSDecode:
 
     def test_decode_with_bytes_key(self, claims_fixed_dt: JWTCustomClaims):
         """Test decoding with raw bytes key."""
-        key_bytes = b"my-secret-key-bytes-32-long!"
+        key_bytes = b"my-secret-key-which-is-long-enough"
         compact = jws_encode(
             None,
             claims_fixed_dt.to_json(),
@@ -238,7 +240,7 @@ class TestJWSDecode:
     def test_decode_wrong_key(self, claims_fixed_dt: JWTCustomClaims, secret_key: str):
         """Test decoding with wrong key."""
         key1 = OctKey.import_key(secret_key)
-        key2 = OctKey.import_key("different-key-32-bytes-long")
+        key2 = OctKey.import_key("different-key-which-is-long-enough")
 
         compact = jws_encode(
             None,
@@ -506,7 +508,7 @@ class TestKeyPreparation:
 
     def test_prepare_signing_key_from_bytes(self):
         """Test preparing signing key from bytes."""
-        key_bytes = b"my-secret-key-bytes-32-long!"
+        key_bytes = b"my-secret-key-which-is-long-enough"
         alg = Alg.HS256.get_instance()
 
         prepared = prepare_signing_key(key_bytes, alg)
@@ -514,7 +516,7 @@ class TestKeyPreparation:
 
     def test_prepare_signing_key_from_str(self):
         """Test preparing signing key from string."""
-        key_str = "my-secret-key-string"
+        key_str = "my-secret-key-which-is-long-enough"
         alg = Alg.HS256.get_instance()
 
         prepared = prepare_signing_key(key_str, alg)
@@ -530,7 +532,7 @@ class TestKeyPreparation:
 
     def test_prepare_verifying_key_from_bytes(self):
         """Test preparing verifying key from bytes."""
-        key_bytes = b"my-secret-key-bytes-32-long!"
+        key_bytes = b"my-secret-key-which-is-long-enough"
         alg = Alg.HS256.get_instance()
 
         prepared = prepare_verifying_key(key_bytes, alg)
@@ -555,6 +557,9 @@ class TestSizeCheck:
         with pytest.raises(SizeExceededError) as exc:
             check_compact_size(compact)
         assert "exceeds maximum" in str(exc.value)
+
+    def test_default_limit(self):
+        assert get_max_token_bytes() == 16 * 1024
 
     def test_check_compact_size_custom_limit(self):
         """Test size check with custom limit."""
@@ -631,7 +636,7 @@ class TestJWSToken:
 class TestAlgorithmIntegration:
     def test_encode_decode_hmac_algorithms(self, claims_fixed_dt: JWTCustomClaims):
         """Test encode/decode with all HMAC algorithms."""
-        secret = "test-secret-key-32-bytes-long!!"
+        secret = "test-secret-key-which-is-64-bytes-long-as-HS512-needs-it-so-long"
 
         for alg in [Alg.HS256, Alg.HS384, Alg.HS512]:
             key = OctKey.import_key(secret)

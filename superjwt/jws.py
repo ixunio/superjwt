@@ -3,7 +3,7 @@ from typing import Any, cast
 
 from pydantic import BaseModel, ValidationError, computed_field
 
-from superjwt.algorithms import BaseJWSAlgorithm
+from superjwt.algorithms import ALGORITHM_NAME_BY_ENCODED_HEADERS, BaseJWSAlgorithm
 from superjwt.exceptions import (
     AlgorithmMismatchError,
     HeadersValidationError,
@@ -14,7 +14,6 @@ from superjwt.exceptions import (
     SizeExceededError,
 )
 from superjwt.keys import Key
-from superjwt.shared import Alg, get_max_token_bytes
 from superjwt.utils import as_bytes, trim_str, urlsafe_b64decode, urlsafe_b64encode
 from superjwt.validations import (
     JOSEHeader,
@@ -22,6 +21,21 @@ from superjwt.validations import (
     Validation,
     ValidationConfig,
 )
+
+
+_max_token_bytes = 16 * 1024
+
+
+def set_max_token_bytes(max_bytes: int) -> None:
+    """Set the maximum size of a token in bytes, for encode() and decode(). It is 16 KiB by
+    default."""
+    global _max_token_bytes
+    _max_token_bytes = max_bytes
+
+
+def get_max_token_bytes() -> int:
+    """Get the maximum size of a token in bytes."""
+    return _max_token_bytes
 
 
 def jws_encode(
@@ -99,7 +113,7 @@ def jws_decode(
     )
 
     # attempt to find algorithm from encoded headers
-    find_alg = Alg.find_from_encoded_headers(encoded_headers)
+    find_alg = ALGORITHM_NAME_BY_ENCODED_HEADERS.get(encoded_headers)
     if find_alg is not None:
         if find_alg != jws_algorithm.name:
             raise AlgorithmMismatchError(
@@ -126,10 +140,10 @@ def jws_decode(
 
 
 def check_compact_size(compact: bytes | str) -> None:
-    if len(compact) > get_max_token_bytes():
+    if len(compact) > _max_token_bytes:
         raise SizeExceededError(
             f"Token size ({len(compact)} bytes) "
-            f"exceeds maximum of {get_max_token_bytes()} bytes"
+            f"exceeds maximum of {_max_token_bytes} bytes"
         )
 
 

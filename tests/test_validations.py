@@ -4,9 +4,9 @@ from typing import Any
 import pytest
 from pydantic import Field
 
+from superjwt.algorithms import Alg
 from superjwt.exceptions import TokenExpiredError, TokenNotYetValidError
 from superjwt.jwt import decode, encode
-from superjwt.shared import Alg
 from superjwt.validations import (
     DEFAULT_ALLOW_FUTURE_IAT,
     DEFAULT_LEEWAY_SECONDS,

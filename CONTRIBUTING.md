@@ -43,8 +43,8 @@ mkdocs serve
 | `jws.py` | The compact form of a token: headers, payload and signature |
 | `validations.py` | `JWTClaims` and `JOSEHeader`, and how they are validated |
 | `algorithms.py` | How each algorithm signs and verifies |
-| `keys.py` | The keys |
-| `shared.py` | `Alg`, and the maximum size of a token |
+| `keys.py` | The keys, and the refusal of the weak ones |
+| `key_formats.py` | What a key looks like, to refuse a public key as an HMAC secret |
 | `exceptions.py` | The errors |
 
 ## Rules of the Code

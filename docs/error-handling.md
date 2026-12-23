@@ -437,7 +437,7 @@ from superjwt.exceptions import InvalidAlgorithmError
 
 try:
     # Try to use an algorithm that doesn't exist
-    Alg.get_instance_by_name("FAKE_ALG")
+    Alg.get_algorithm("FAKE_ALG")
 except InvalidAlgorithmError as e:
     print(e)
     #> Algorithm 'FAKE_ALG' is not a valid JWS algorithm
@@ -449,7 +449,7 @@ except InvalidAlgorithmError as e:
 ### `AlgorithmNotSupportedError`
 <small>*inherits from `InvalidAlgorithmError`*</small>
 
-Raised when an algorithm exists in the specification but is not yet implemented in the library.
+Raised for `EdDSA`, an algorithm name that exists in the specification but that the library does not support: [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864) replaced it by `Ed25519` and `Ed448`.
 
 /// details | Code Example
     type: example
@@ -459,12 +459,11 @@ from superjwt import Alg
 from superjwt.exceptions import AlgorithmNotSupportedError
 
 try:
-    # EdDSA is a valid JWS algorithm but is deprecated and not implemented
     alg = Alg.EdDSA
     alg.get_instance()
 except AlgorithmNotSupportedError as e:
     print(e)
-    #> JWS Algorithm 'EdDSA' is not yet implemented
+    #> Algorithm 'EdDSA' is not supported: it was replaced by 'Ed25519' and 'Ed448' (RFC 9864)
 ```
 ///
 
@@ -473,14 +472,14 @@ except AlgorithmNotSupportedError as e:
 ### `InvalidKeyError`
 <small>*inherits from `SuperJWTError`*</small>
 
-Raised when the provided key format is invalid for the selected algorithm.
+Raised when a key is refused: its format is not valid, it does not fit the selected algorithm, or it cannot sign or verify.
 
 /// details | Code Example
     type: example
 
 ```python
+from superjwt import OctKey
 from superjwt.exceptions import InvalidKeyError
-from superjwt.keys import OctKey
 
 # Create a fake PEM-formatted key (asymmetric key format)
 pem_key = b"""-----BEGIN RSA PRIVATE KEY-----
@@ -492,10 +491,12 @@ try:
     OctKey.import_key(pem_key)
 except InvalidKeyError as e:
     print(e)
-    #> The specified key is an asymmetric key or x509 certificate 
-    #>   and should not be used as an HMAC secret.
+    #> The specified key is an asymmetric key or x509 certificate
+    #>   and must not be used as an HMAC secret
 ```
 ///
+
+It is also raised for a key that is missing, empty or too short to be safe: see [Key Sizes](algorithms.md#key-sizes).
 
 ---
 
@@ -509,7 +510,7 @@ Base warning for security concerns.
 ### `KeyLengthSecurityWarning`
 <small>*inherits from `SecurityWarning`*</small>
 
-Raised when a key length/size is deemed insufficient but working.
+Given when a key that is too short to be safe is imported with `allow_weak=True`. Without it, such a key raises an [`InvalidKeyError`](#invalidkeyerror).
 
 /// details | Code Example
     type: example
@@ -523,13 +524,13 @@ from superjwt.exceptions import KeyLengthSecurityWarning
 with warnings.catch_warnings(record=True) as w:
     warnings.simplefilter("always")
     
-    # Use a very short key (less than 112 bits / 14 bytes)
+    # Use a very short key (less than 256 bits / 32 bytes)
     weak_key = "short"  # Only 5 bytes
-    OctKey.import_key(weak_key)
+    OctKey.import_key(weak_key, allow_weak=True)
     
-    # Check if SecurityWarning was raised
-    if len(w) > 0 and issubclass(w[-1].category, KeyLengthSecurityWarning):
-        print(w[-1].message)
-        #> HMAC key size is 40 bits. Key size should be >= 112 bits for security
+    print(w[-1].category is KeyLengthSecurityWarning)
+    #> True
+    print(w[-1].message)
+    #> HMAC key size is 40 bits. Key size must be >= 256 bits for security
 ```
 ///

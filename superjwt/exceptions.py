@@ -9,7 +9,7 @@ class SecurityWarning(UserWarning):
 
 
 class KeyLengthSecurityWarning(SecurityWarning):
-    """Base class for warnings of security issues."""
+    """Warning for a key that is too short, accepted because of allow_weak=True."""
 
 
 class SuperJWTError(Exception):
@@ -122,4 +122,6 @@ class AlgorithmNotSupportedError(InvalidAlgorithmError):
 
 
 class InvalidKeyError(SuperJWTError):
+    """Raised when a key is refused, or cannot be used for what is asked."""
+
     error = "Key is invalid"

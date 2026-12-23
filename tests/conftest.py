@@ -3,13 +3,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from pydantic import BaseModel, Field
 
-from superjwt.keys import AsymmetricKey, ECKey, OKPKey, RSAKey
-from superjwt.validations import JWTClaims, JWTDatetimeFloat, JWTDatetimeInt
+from superjwt import ECKey, JWTClaims, JWTDatetimeFloat, JWTDatetimeInt, OKPKey, RSAKey
+from superjwt.keys import AsymmetricKey
 
 
 # ============================================================================
@@ -75,7 +74,7 @@ def secret_key_random() -> str:
 
 @pytest.fixture
 def secret_key() -> str:
-    return "test-secret-key-32-bytes-long!!"
+    return "test-secret-key-which-is-64-bytes-long-as-HS512-needs-it-so-long"
 
 
 @pytest.fixture
@@ -136,36 +135,19 @@ def claims_fixed_dt() -> JWTCustomClaims:
 
 
 class KeyPair(BaseModel):
-    """Model for asymmetric key pair fixture data.
-
-    Attributes:
-        private_key_obj: RSA/EC/Ed25519/Ed448 private key object from cryptography
-        public_key_obj: RSA/EC/Ed25519/Ed448 public key object from cryptography
-        private_pem: Private key in PEM format (PKCS#8)
-        public_pem: Public key in PEM format (SubjectPublicKeyInfo)
-        private_key: RSAKey/ECKey/OKPKey instance for signing
-        public_key: RSAKey/ECKey/OKPKey instance for verification
-    """
+    """A key pair, in the forms that the tests need."""
 
     model_config = {"arbitrary_types_allowed": True}
 
-    private_pem: bytes
-    public_pem: bytes
+    private_pem: bytes  # PKCS8
+    public_pem: bytes  # SubjectPublicKeyInfo
 
-    # Cryptography key objects
-    # (rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey | ed25519.Ed25519PrivateKey | ed448.Ed448PrivateKey)
+    # the keys of cryptography
     private_key_obj: Any
-
-    # Cryptography key objects
-    # (rsa.RSAPublicKey | ec.EllipticCurvePublicKey | ed25519.Ed25519PublicKey | ed448.Ed448PublicKey)
     public_key_obj: Any
 
-    # SuperJWT key instances
-    # (RSAKey | ECKey | OKPKey)
+    # the keys of SuperJWT, made from the PEM
     key_instance_from_private_pem: Any
-
-    # SuperJWT key instances
-    # (RSAKey | ECKey | OKPKey)
     key_instance_from_public_pem: Any
 
     @classmethod
@@ -234,26 +216,11 @@ def ed448_key_pair():
     return KeyPair.make_obj(OKPKey.generate("Ed448"))
 
 
-# Additional RSA key sizes for testing
-@pytest.fixture(scope="session")
-def rsa_3072_key_pair():
-    """Generate RSA-3072 key pair once per session."""
-    return KeyPair.make_obj(RSAKey.generate(3072))
-
-
-@pytest.fixture(scope="session")
-def rsa_4096_key_pair():
-    """Generate RSA-4096 key pair once per session."""
-    return KeyPair.make_obj(RSAKey.generate(4096))
-
-
 # Weak keys for security warning tests (session-scoped for performance)
 @pytest.fixture(scope="session")
 def rsa_1024_weak_key():
     """Generate weak RSA-1024 key pair once per session for warning tests."""
-    private_key = rsa.generate_private_key(
-        public_exponent=65537, key_size=1024, backend=default_backend()
-    )
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=1024)
     private_pem = private_key.private_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PrivateFormat.TraditionalOpenSSL,

@@ -11,27 +11,49 @@ These are the JWS signature algorithms that can be used to sign and verify a JWT
 | `RS384`<br><small>RSASSA-PKCS1-v1_5 using SHA-384</small> | `RSA`<br><small>RSA</small> | `RSAKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.3) |
 | `RS512`<br><small>RSASSA-PKCS1-v1_5 using SHA-512</small> | `RSA`<br><small>RSA</small> | `RSAKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.3) |
 | `PS256`<br><small>RSASSA-PSS using SHA-256 <br>and MGF1 with SHA-256</small> | `RSA`<br><small>RSA</small> | `RSAKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.5) |
-| `PS384`<br><small>RSASSA-PSS using SHA-384 <br>and MGF1 with SHA-384 | `RSA`<br><small>RSA</small> | `RSAKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.5) |
-| `PS512`<br><small>RSASSA-PSS using SHA-512 <br>and MGF1 with SHA-512 | `RSA`<br><small>RSA</small> | `RSAKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.5) |
-| `ES256`<br><small>ECDSA using secp256r1 curve <br>and SHA-256 | `EC`<br><small>Elliptic Curve</small> | `ECKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.4) |
-| `ES256K`<br><small>ECDSA using secp256k1 curve <br>and SHA-256 | `EC`<br><small>Elliptic Curve</small> | `ECKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 8812](https://datatracker.ietf.org/doc/html/rfc8812) |
-| `ES384`<br><small>ECDSA using secp384r1 curve <br>and SHA-384 | `EC`<br><small>Elliptic Curve</small> | `ECKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.4) |
-| `ES512`<br><small>ECDSA using secp521r1 curve <br>and SHA-512 | `EC`<br><small>Elliptic Curve</small> | `ECKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.4) |
+| `PS384`<br><small>RSASSA-PSS using SHA-384 <br>and MGF1 with SHA-384</small> | `RSA`<br><small>RSA</small> | `RSAKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.5) |
+| `PS512`<br><small>RSASSA-PSS using SHA-512 <br>and MGF1 with SHA-512</small> | `RSA`<br><small>RSA</small> | `RSAKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.5) |
+| `ES256`<br><small>ECDSA using secp256r1 curve <br>and SHA-256</small> | `EC`<br><small>Elliptic Curve</small> | `ECKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.4) |
+| `ES256K`<br><small>ECDSA using secp256k1 curve <br>and SHA-256</small> | `EC`<br><small>Elliptic Curve</small> | `ECKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 8812](https://datatracker.ietf.org/doc/html/rfc8812) |
+| `ES384`<br><small>ECDSA using secp384r1 curve <br>and SHA-384</small> | `EC`<br><small>Elliptic Curve</small> | `ECKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.4) |
+| `ES512`<br><small>ECDSA using secp521r1 curve <br>and SHA-512</small> | `EC`<br><small>Elliptic Curve</small> | `ECKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.4) |
 | `EdDSA`<br><small>EdDSA signature algorithms<br>(deprecated, use Ed25519 or Ed448)</small> | `OKP`<br><small>Octet Key Pair</small> | `OKPKey`<br><small>asymmetric</small> | ![No](https://img.shields.io/badge/-No-red) | [RFC 8037](https://datatracker.ietf.org/doc/html/rfc8037)<br><em><small>(deprecated)</small></em> |
-| `Ed25519`<br><small>EdDSA using Ed25519 curve | `OKP`<br><small>Octet Key Pair</small> | `OKPKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 9864](https://datatracker.ietf.org/doc/html/rfc9864) |
-| `Ed448`<br><small>EdDSA using Ed448 curve | `OKP`<br><small>Octet Key Pair</small> | `OKPKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 9864](https://datatracker.ietf.org/doc/html/rfc9864) |
+| `Ed25519`<br><small>EdDSA using Ed25519 curve</small> | `OKP`<br><small>Octet Key Pair</small> | `OKPKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 9864](https://datatracker.ietf.org/doc/html/rfc9864) |
+| `Ed448`<br><small>EdDSA using Ed448 curve</small> | `OKP`<br><small>Octet Key Pair</small> | `OKPKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 9864](https://datatracker.ietf.org/doc/html/rfc9864) |
 
 /// tip | Which algorithm to choose?
 TL;DR: use `Ed25519` for asymmetric, `HS256` for symmetric!
 
-See [What is best, and why](./jwt/signing-algorithms.md#what-is-best-and-why)?
-
-
+See [What is best, and why?](./jwt/signing-algorithms.md#what-is-best-and-why)
 ///
 
-
-
 ---
+
+## Key Sizes
+
+A key that is too short is refused with an [`InvalidKeyError`](error-handling.md#invalidkeyerror), when it is imported or when it is used:
+
+| Algorithm | Smallest key |
+| --------- | ------------ |
+| `HS256` | 32 bytes |
+| `HS384` | 48 bytes |
+| `HS512` | 64 bytes |
+| `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512` | 2048 bits |
+
+These are the sizes required by [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518). Whoever has a single token can try to guess a short secret on their own computer, then sign any token.
+
+/// details | You cannot replace a short key yet
+    type: example
+
+Import it with `allow_weak=True`, which only gives a warning, and replace it as soon as you can:
+
+```python
+from superjwt import Alg, OctKey, encode
+
+key = OctKey.import_key("an-old-short-secret", allow_weak=True)
+compact = encode({"sub": "user"}, key, Alg.HS256)
+```
+///
 
 ## How to Generate Keys
 
@@ -77,7 +99,7 @@ openssl rand -hex 48
 #> 8c4e4fba8d1cd5de6a8ec68c88ae96ae116bd8a58d174f52bd301bdc0df17da43295a756f3db9a49a51c7a2e8fb3fa6b
 ```
 ///
-/// tab | HS512<br><small>(64 bytes)</small><br>
+/// tab | HS512<br><small>(64 bytes)</small>
 ```python title="with Python"
 from superjwt import Alg
 
@@ -156,10 +178,10 @@ from superjwt import RSAKey
 key = RSAKey.generate(3072)
 
 print(key.private_key)
-#> b'-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9...CQZaE0rgg8=\n-----END PRIVATE KEY-----\n'
+#> b'-----BEGIN PRIVATE KEY-----\nMIIG/gIBADANBgkqhkiG9...==\n-----END PRIVATE KEY-----\n'
 
 print(key.public_key)
-#> b'-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQ...IDAQAB\n-----END PUBLIC KEY-----\n'
+#> b'-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQ...IDAQAB\n-----END PUBLIC KEY-----\n'
 ```
 ```bash title="with Bash"
 # generate a 3072 bits RSA private key in PKCS#8 format
@@ -176,10 +198,10 @@ from superjwt import RSAKey
 key = RSAKey.generate(4096)
 
 print(key.private_key)
-#> b'-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9...CQZaE0rgg8=\n-----END PRIVATE KEY-----\n'
+#> b'-----BEGIN PRIVATE KEY-----\nMIIJQgIBADANBgkqhkiG9...==\n-----END PRIVATE KEY-----\n'
 
 print(key.public_key)
-#> b'-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQ...IDAQAB\n-----END PUBLIC KEY-----\n'
+#> b'-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQ...IDAQAB\n-----END PUBLIC KEY-----\n'
 ```
 ```bash title="with Bash"
 # generate a 4096 bits RSA private key in PKCS#8 format

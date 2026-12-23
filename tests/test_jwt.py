@@ -6,6 +6,7 @@ import pytest
 from pydantic import Field, ValidationError
 
 from superjwt import decode, encode, inspect
+from superjwt.algorithms import Alg
 from superjwt.exceptions import (
     AlgorithmMismatchError,
     ClaimsValidationError,
@@ -19,7 +20,6 @@ from superjwt.exceptions import (
     TokenNotYetValidError,
 )
 from superjwt.keys import ECKey, OKPKey, RSAKey
-from superjwt.shared import Alg
 from superjwt.utils import urlsafe_b64encode
 from superjwt.validations import (
     JOSEHeader,
@@ -241,7 +241,7 @@ def test_encode_decode_pydantic_claims(claims_dict: dict[str, Any], secret_key: 
 
 
 def test_decode_invalid_signature(claims: JWTCustomClaims, secret_key: str):
-    wrong_key = "wrongkey_but_long_enough"
+    wrong_key = "wrong_key_but_long_enough_for_HS256"
     compact = encode(claims, secret_key, Alg.HS256)
 
     with pytest.raises(SignatureVerificationError):

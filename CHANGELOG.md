@@ -7,14 +7,34 @@
 These changes can ask for a change in your code:
 
 - Python 3.11, `cryptography` 48.0.1 and `pydantic` 2.11 are the oldest supported versions
+- A key that is too short is refused: an HMAC secret needs 32 bytes for `HS256`, 48 for `HS384` and 64 for `HS512`, and an RSA key 2048 bits. If you cannot replace it yet, import it with `allow_weak=True`
+- The `private_key` and `public_key` of a key can only be read. Changing them had no effect on an asymmetric key
+- Import from `superjwt` and `superjwt.exceptions` only. The module `superjwt.shared` is gone, and the other ones are internal
 
 ### New (✨)
 
+- `Key` can be imported from `superjwt`
 - Python 3.15 is supported
+
+### Security (🔒)
+
+*Keys*
+
+- `OctKey` refuses an asymmetric key, which would let anyone sign with the public key, in many more formats: PEM in all its layouts, DER, JWK and OpenSSH, as they are, in Base64 or in UTF-16
+- A public key for which anyone can sign is refused: an RSA key with an exponent of 1, or an `Ed25519` or `Ed448` key of small order
+- `import_key()` ignored a public key that did not match the private key, with `derive_public_key=False`
 
 ### Changes (♻️)
 
+- Every fault of a key raises an `InvalidKeyError`, and an argument of the wrong type a `TypeError`
+- `OctKey.generate()` refuses a size under 32 bytes, and `RSAKey.generate()` under 2048 bits, its new default
+- `import_key()` takes `derive_public_key` by its name only
 - `typing-extensions` is no longer a dependency
+
+### Fixes (🐛)
+
+- A PEM key with spaces around it loads with every supported version of `cryptography`
+- `export_public_key_pem()` works on a key that only has its private part
 
 ## v0.8.0 (2026-01-29)
 

@@ -2,6 +2,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from superjwt.algorithms import Alg
 from superjwt.exceptions import ClaimsValidationError
 from superjwt.jws import (
     JWSToken,
@@ -14,7 +15,6 @@ from superjwt.jws import (
     jws_encode,
 )
 from superjwt.keys import Key
-from superjwt.shared import Alg
 from superjwt.utils import as_bytes
 from superjwt.validations import (
     JOSEHeader,

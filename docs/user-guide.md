@@ -805,7 +805,7 @@ except ValidationError:
 from superjwt import Alg, JOSEHeader, encode, inspect
 from superjwt.exceptions import HeadersValidationError
 
-secret_key = "your-secret-key-of-len-32-bytes!"
+secret_key = "your-secret-key-for-HS512-which-needs-at-least-64-bytes-of-length!"
 
 class CustomHeaders(JOSEHeader):
     session_id: str
@@ -1247,7 +1247,7 @@ except TokenExpiredError as e:
 
 ## Asymmetric Algorithms 🔓
 
-Unlike HMAC algorithm which uses the same key for encoding and decoding, asymmetric algorithms use a private key to sign tokens and a corresponding public key to verify them.
+Unlike HMAC algorithms, which use the same key for encoding and decoding, asymmetric algorithms use a private key to sign tokens and a corresponding public key to verify them.
 
 /// tip | Why Use Asymmetric Algorithms?
 In this scenario, the private key never needs to be shared, while the public key can be distributed widely to many verifiers. This enables scalable architectures (multiple services can verify tokens without access to private keys), easier key rotation and auditability, and support for robust algorithms (RSA, ECDSA, EdDSA) suited for cross‑service and third‑party integrations.
@@ -1256,52 +1256,54 @@ In this scenario, the private key never needs to be shared, while the public key
 
 ### Encode With a Private Key
 
+The key is in PEM format, the text that starts with `-----BEGIN PRIVATE KEY-----`.
+
 /// tab | RSA<br>Algorithms
 ```python
+from pathlib import Path
+
 from superjwt import Alg, RSAKey, decode, encode
 
-private_pem = b"-----BEGIN PRIVATE KEY-----\nMIICdQIBADANBgkqhkiG9w0BAQEFAASCAl8wggJbAgEAAoGB...JKcY1op6RcnYLA/h2XmxWxMgJa9eqL8/s0tk\ncAQ2NIRpUOJf\n-----END PRIVATE KEY-----\n"
-
-key = RSAKey.import_key(private_pem)
+key = RSAKey.import_key(Path("private-key.pem").read_bytes())
 
 compact = encode({"sub": "user123"}, key, Alg.RS256)
 
 decoded = decode(compact, key, Alg.RS256)  # (1)
 ```
 
-1. When importing a private key, the public key component is derived automatically. You can use then this key instance for both encoding and decoding.
+1. When importing a private key, the public key is derived automatically. You can then use this key instance for both encoding and decoding.
 ///
 
 /// tab | ECDSA<br>Algorithms
 ```python
+from pathlib import Path
+
 from superjwt import Alg, ECKey, decode, encode
 
-private_pem = b"-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49A...qzlKhJzG\n-----END PRIVATE KEY-----\n"
-
-key = ECKey.import_key(private_pem)
+key = ECKey.import_key(Path("private-key.pem").read_bytes())
 
 compact = encode({"sub": "user123"}, key, Alg.ES256)
 
 decoded = decode(compact, key, Alg.ES256)  # (1)
 ```
 
-1. When importing a private key, the public key component is derived automatically. You can use then this key instance for both encoding and decoding.
+1. When importing a private key, the public key is derived automatically. You can then use this key instance for both encoding and decoding.
 ///
 
 /// tab | EdDSA<br>Algorithms
 ```python
+from pathlib import Path
+
 from superjwt import Alg, OKPKey, decode, encode
 
-private_pem = b"-----BEGIN PRIVATE KEY-----\nMEcCAQAwBQYDK2VxBDsEOWe...Yr\n+y4nNmgf3BsBvc3wRKPdfaO4dya2CJLLnA==\n-----END PRIVATE KEY-----\n"
-
-key = OKPKey.import_key(private_pem)
+key = OKPKey.import_key(Path("private-key.pem").read_bytes())
 
 compact = encode({"sub": "user123"}, key, Alg.Ed25519)
 
 decoded = decode(compact, key, Alg.Ed25519)  # (1)
 ```
 
-1. When importing a private key, the public key component is derived automatically. You can use then this key instance for both encoding and decoding.
+1. When importing a private key, the public key is derived automatically. You can then use this key instance for both encoding and decoding.
 ///
 
 See [How to generate keys](./algorithms.md#how-to-generate-keys).
@@ -1310,44 +1312,44 @@ See [How to generate keys](./algorithms.md#how-to-generate-keys).
 
 /// tab | RSA<br>Algorithms
 ```python
+from pathlib import Path
+
 from superjwt import Alg, RSAKey, decode
 
-public_pem = b"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w...IDAQAB\n-----END PUBLIC KEY-----\n"
-
-key = RSAKey.import_public_key(public_pem)
+key = RSAKey.import_public_key(Path("public-key.pem").read_bytes())
 
 decoded = decode(compact, key, Alg.RS256)  # (1)
 ```
 
-1. You can only decode a JWT with a public key, not create one.
+1. A public key can only verify a token, not create one.
 ///
 
 /// tab | ECDSA<br>Algorithms
 ```python
+from pathlib import Path
+
 from superjwt import Alg, ECKey, decode
 
-public_pem = b"-----BEGIN PUBLIC KEY-----\nMFkwEwYHKo...jnBeBPp/f8HA==\n-----END PUBLIC KEY-----\n"
-
-key = ECKey.import_public_key(public_pem)
+key = ECKey.import_public_key(Path("public-key.pem").read_bytes())
 
 decoded = decode(compact, key, Alg.ES256)  # (1)
 ```
 
-1. You can only decode a JWT with a public key, not create one.
+1. A public key can only verify a token, not create one.
 ///
 
 /// tab | EdDSA<br>Algorithms
 ```python
+from pathlib import Path
+
 from superjwt import Alg, OKPKey, decode
 
-public_pem = b"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwA...VotMRLDwHw=\n-----END PUBLIC KEY-----\n"
-
-key = OKPKey.import_public_key(public_pem)
+key = OKPKey.import_public_key(Path("public-key.pem").read_bytes())
 
 decoded = decode(compact, key, Alg.Ed25519)  # (1)
 ```
 
-1. You can only decode a JWT with a public key, not create one.
+1. A public key can only verify a token, not create one.
 ///
 
 ---

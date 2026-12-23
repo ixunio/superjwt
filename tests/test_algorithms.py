@@ -1,8 +1,7 @@
-import json
-
 import pytest
 from cryptography.hazmat.primitives import serialization
 
+from superjwt import ECKey, OctKey, OKPKey, RSAKey
 from superjwt.algorithms import (
     Ed448Algorithm,
     Ed25519Algorithm,
@@ -20,8 +19,7 @@ from superjwt.algorithms import (
     RS384Algorithm,
     RS512Algorithm,
 )
-from superjwt.exceptions import SuperJWTError
-from superjwt.keys import ECKey, OctKey, OKPKey, RSAKey
+from superjwt.exceptions import InvalidKeyError, SuperJWTError
 
 
 # Use session-scoped fixture from conftest.py - alias it for compatibility
@@ -69,119 +67,6 @@ class TestAsymmetricAlgorithmKeyTypes:
         assert Ed448Algorithm.key_type is OKPKey
 
 
-class TestDefaultHeaders:
-    """Test that algorithm classes have correct default headers."""
-
-    def test_all_algorithm_default_headers(self):
-        """Test that all algorithm classes have correct default headers with and without typ."""
-        from superjwt.utils import urlsafe_b64decode
-
-        # Test default_encoded_headers (with "typ": "JWT")
-        expected_headers_with_typ = {
-            HS256Algorithm: b"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
-            HS384Algorithm: b"eyJhbGciOiJIUzM4NCIsInR5cCI6IkpXVCJ9",
-            HS512Algorithm: b"eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9",
-            RS256Algorithm: b"eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9",
-            RS384Algorithm: b"eyJhbGciOiJSUzM4NCIsInR5cCI6IkpXVCJ9",
-            RS512Algorithm: b"eyJhbGciOiJSUzUxMiIsInR5cCI6IkpXVCJ9",
-            PS256Algorithm: b"eyJhbGciOiJQUzI1NiIsInR5cCI6IkpXVCJ9",
-            PS384Algorithm: b"eyJhbGciOiJQUzM4NCIsInR5cCI6IkpXVCJ9",
-            PS512Algorithm: b"eyJhbGciOiJQUzUxMiIsInR5cCI6IkpXVCJ9",
-            ES256Algorithm: b"eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9",
-            ES256KAlgorithm: b"eyJhbGciOiJFUzI1NksiLCJ0eXAiOiJKV1QifQ",
-            ES384Algorithm: b"eyJhbGciOiJFUzM4NCIsInR5cCI6IkpXVCJ9",
-            ES512Algorithm: b"eyJhbGciOiJFUzUxMiIsInR5cCI6IkpXVCJ9",
-            Ed25519Algorithm: b"eyJhbGciOiJFZDI1NTE5IiwidHlwIjoiSldUIn0",
-            Ed448Algorithm: b"eyJhbGciOiJFZDQ0OCIsInR5cCI6IkpXVCJ9",
-        }
-
-        # Test default_encoded_headers_without_typ (without "typ")
-        expected_headers_without_typ = {
-            HS256Algorithm: b"eyJhbGciOiJIUzI1NiJ9",
-            HS384Algorithm: b"eyJhbGciOiJIUzM4NCJ9",
-            HS512Algorithm: b"eyJhbGciOiJIUzUxMiJ9",
-            RS256Algorithm: b"eyJhbGciOiJSUzI1NiJ9",
-            RS384Algorithm: b"eyJhbGciOiJSUzM4NCJ9",
-            RS512Algorithm: b"eyJhbGciOiJSUzUxMiJ9",
-            PS256Algorithm: b"eyJhbGciOiJQUzI1NiJ9",
-            PS384Algorithm: b"eyJhbGciOiJQUzM4NCJ9",
-            PS512Algorithm: b"eyJhbGciOiJQUzUxMiJ9",
-            ES256Algorithm: b"eyJhbGciOiJFUzI1NiJ9",
-            ES256KAlgorithm: b"eyJhbGciOiJFUzI1NksifQ",
-            ES384Algorithm: b"eyJhbGciOiJFUzM4NCJ9",
-            ES512Algorithm: b"eyJhbGciOiJFUzUxMiJ9",
-            Ed25519Algorithm: b"eyJhbGciOiJFZDI1NTE5In0",
-            Ed448Algorithm: b"eyJhbGciOiJFZDQ0OCJ9",
-        }
-
-        # Algorithm names for JSON validation
-        algorithm_names = {
-            HS256Algorithm: "HS256",
-            HS384Algorithm: "HS384",
-            HS512Algorithm: "HS512",
-            RS256Algorithm: "RS256",
-            RS384Algorithm: "RS384",
-            RS512Algorithm: "RS512",
-            PS256Algorithm: "PS256",
-            PS384Algorithm: "PS384",
-            PS512Algorithm: "PS512",
-            ES256Algorithm: "ES256",
-            ES256KAlgorithm: "ES256K",
-            ES384Algorithm: "ES384",
-            ES512Algorithm: "ES512",
-            Ed25519Algorithm: "Ed25519",
-            Ed448Algorithm: "Ed448",
-        }
-
-        all_algorithms = list(expected_headers_with_typ.keys())
-
-        # Test all headers are bytes and have correct values
-        for algorithm_class in all_algorithms:
-            # Check default_encoded_headers
-            assert isinstance(algorithm_class.default_encoded_headers, bytes), (
-                f"{algorithm_class.__name__}.default_encoded_headers must be bytes"
-            )
-            assert (
-                algorithm_class.default_encoded_headers
-                == expected_headers_with_typ[algorithm_class]
-            ), f"{algorithm_class.__name__} has incorrect default_encoded_headers"
-
-            # Check default_encoded_headers_without_typ
-            assert isinstance(
-                algorithm_class.default_encoded_headers_without_typ, bytes
-            ), (
-                f"{algorithm_class.__name__}.default_encoded_headers_without_typ must be bytes"
-            )
-            assert (
-                algorithm_class.default_encoded_headers_without_typ
-                == expected_headers_without_typ[algorithm_class]
-            ), (
-                f"{algorithm_class.__name__} has incorrect default_encoded_headers_without_typ"
-            )
-
-        # Test JSON decoding for headers with typ
-        for algorithm_class in all_algorithms:
-            decoded = urlsafe_b64decode(algorithm_class.default_encoded_headers)
-            header_dict = json.loads(decoded.decode("utf-8"))
-            expected_alg = algorithm_names[algorithm_class]
-
-            assert header_dict == {"alg": expected_alg, "typ": "JWT"}, (
-                f"{algorithm_class.__name__} default encoded headers decode incorrectly"
-            )
-
-        # Test JSON decoding for headers without typ
-        for algorithm_class in all_algorithms:
-            decoded = urlsafe_b64decode(
-                algorithm_class.default_encoded_headers_without_typ
-            )
-            header_dict = json.loads(decoded.decode("utf-8"))
-            expected_alg = algorithm_names[algorithm_class]
-
-            assert header_dict == {"alg": expected_alg}, (
-                f"{algorithm_class.__name__} default encoded headers without typ decode incorrectly"
-            )
-
-
 class TestHMACAlgorithms:
     @pytest.fixture
     def secret_key(self):
@@ -207,18 +92,20 @@ class TestHMACAlgorithms:
         assert len(signature) == 32  # SHA-256 produces 32 bytes
         assert algorithm.verify(test_data, signature, secret_key) is True
 
-    def test_hs384_sign_and_verify(self, secret_key, test_data):
+    def test_hs384_sign_and_verify(self, test_data):
         """Test HS384 algorithm signing and verification."""
         algorithm = HS384Algorithm()
+        secret_key = algorithm.generate_key()
         signature = algorithm.sign(test_data, secret_key)
 
         assert isinstance(signature, bytes)
         assert len(signature) == 48  # SHA-384 produces 48 bytes
         assert algorithm.verify(test_data, signature, secret_key) is True
 
-    def test_hs512_sign_and_verify(self, secret_key, test_data):
+    def test_hs512_sign_and_verify(self, test_data):
         """Test HS512 algorithm signing and verification."""
         algorithm = HS512Algorithm()
+        secret_key = algorithm.generate_key()
         signature = algorithm.sign(test_data, secret_key)
 
         assert isinstance(signature, bytes)
@@ -372,7 +259,7 @@ class TestRSAAlgorithms:
         algorithm = RS256Algorithm()
 
         # Try to sign with public key (should fail)
-        with pytest.raises(SuperJWTError, match="private component"):
+        with pytest.raises(SuperJWTError, match="not have a private part"):
             algorithm.sign(test_data, rsa_key_pair.key_instance_from_public_pem)
 
     def test_rsa_check_key_validates_type(self, rsa_key_pair):
@@ -383,8 +270,8 @@ class TestRSAAlgorithms:
         )  # Should not raise
 
         # Try with wrong key type
-        oct_key = OctKey.import_key(b"test-secret")
-        with pytest.raises(SuperJWTError, match="Key must be a RSAKey for algorithm"):
+        oct_key = OctKey.import_key(b"test-secret" * 6)
+        with pytest.raises(SuperJWTError, match="Key must be an RSAKey for algorithm"):
             algorithm.check_key(oct_key)  # type: ignore
 
     def test_rsa_algorithm_names(self):
@@ -623,8 +510,8 @@ class TestRSAPSSAlgorithms:
         """Test that PS algorithms validate key types."""
         algo = PS256Algorithm()
 
-        oct_key = OctKey.import_key(b"test-secret")
-        with pytest.raises(SuperJWTError, match="Key must be a RSAKey for algorithm"):
+        oct_key = OctKey.import_key(b"test-secret" * 6)
+        with pytest.raises(SuperJWTError, match="Key must be an RSAKey for algorithm"):
             algo.check_key(oct_key)  # type: ignore
 
     def test_ps_algorithm_names(self):
@@ -788,13 +675,13 @@ class TestECDSAAlgorithms:
         """Test that ECDSA check_key validates key type."""
         algorithm = ES256Algorithm()
         ec_key = ec_p256_key_pair.key_instance_from_private_pem
-        oct_key = OctKey.import_key(b"secret")
+        oct_key = OctKey.import_key(b"secret" * 11)
 
         # Should not raise for ECKey
         algorithm.check_key(ec_key)
 
         # Should raise for wrong key type
-        with pytest.raises(SuperJWTError, match="Key must be a ECKey for algorithm"):
+        with pytest.raises(SuperJWTError, match="Key must be an ECKey for algorithm"):
             algorithm.check_key(oct_key)  # type: ignore
 
     def test_ecdsa_algorithm_names(self):
@@ -844,9 +731,7 @@ class TestECDSAAlgorithms:
         es384 = ES384Algorithm()
 
         # Should raise error due to curve mismatch (P-256 key with ES384 which expects P-384)
-        with pytest.raises(
-            SuperJWTError, match="does not match algorithm's expected curve"
-        ):
+        with pytest.raises(SuperJWTError, match="cannot be used with"):
             es384.sign(test_data, ec_p256_key_pair.key_instance_from_private_pem)
 
     def test_ecdsa_curve_mismatch_p384_key_with_es256_algo(
@@ -856,9 +741,7 @@ class TestECDSAAlgorithms:
         es256 = ES256Algorithm()
 
         # Should raise error due to curve mismatch (P-384 key with ES256 which expects P-256)
-        with pytest.raises(
-            SuperJWTError, match="does not match algorithm's expected curve"
-        ):
+        with pytest.raises(SuperJWTError, match="cannot be used with"):
             es256.sign(test_data, ec_p384_key_pair.key_instance_from_private_pem)
 
 
@@ -950,13 +833,13 @@ class TestEdDSAAlgorithms:
         """Test that EdDSA check_key validates key type."""
         algorithm = Ed25519Algorithm()
         okp_key = ed25519_key_pair.key_instance_from_private_pem
-        oct_key = OctKey.import_key(b"secret")
+        oct_key = OctKey.import_key(b"secret" * 11)
 
         # Should not raise for OKPKey
         algorithm.check_key(okp_key)
 
         # Should raise for wrong key type
-        with pytest.raises(SuperJWTError, match="Key must be a OKPKey for algorithm"):
+        with pytest.raises(SuperJWTError, match="Key must be an OKPKey for algorithm"):
             algorithm.check_key(oct_key)  # type: ignore
 
     def test_eddsa_algorithm_names(self):
@@ -1005,9 +888,7 @@ class TestEdDSAAlgorithms:
         ed25519_key = ed25519_key_pair.key_instance_from_private_pem
 
         # Should raise error due to curve mismatch
-        with pytest.raises(
-            SuperJWTError, match="does not match algorithm's expected curve"
-        ):
+        with pytest.raises(SuperJWTError, match="cannot be used with"):
             ed448_algo.sign(test_data, ed25519_key)
 
     def test_eddsa_curve_mismatch_ed448_key_with_ed25519_algo(
@@ -1018,9 +899,7 @@ class TestEdDSAAlgorithms:
         ed448_key = ed448_key_pair.key_instance_from_private_pem
 
         # Should raise error due to curve mismatch
-        with pytest.raises(
-            SuperJWTError, match="does not match algorithm's expected curve"
-        ):
+        with pytest.raises(SuperJWTError, match="cannot be used with"):
             ed25519_algo.sign(test_data, ed448_key)
 
     def test_eddsa_curve_mismatch_public_key_ed25519_with_ed448_algo(
@@ -1039,9 +918,7 @@ class TestEdDSAAlgorithms:
         )
 
         # Should raise error when trying to verify with Ed448 algorithm (wrong curve)
-        with pytest.raises(
-            SuperJWTError, match="does not match algorithm's expected curve"
-        ):
+        with pytest.raises(SuperJWTError, match="cannot be used with"):
             ed448_algo.verify(test_data, signature, ed25519_public_only)
 
     def test_eddsa_curve_mismatch_public_key_ed448_with_ed25519_algo(
@@ -1060,9 +937,7 @@ class TestEdDSAAlgorithms:
         )
 
         # Should raise error when trying to verify with Ed25519 algorithm (wrong curve)
-        with pytest.raises(
-            SuperJWTError, match="does not match algorithm's expected curve"
-        ):
+        with pytest.raises(SuperJWTError, match="cannot be used with"):
             ed25519_algo.verify(test_data, signature, ed448_public_only)
 
 
@@ -1093,9 +968,11 @@ class TestHMACGenerateKey:
     def test_hmac_generate_key_custom_size(self):
         """Test HMAC can generate key with custom size."""
         algo = HS256Algorithm()
-        key = algo.generate_key(16)
+        key = algo.generate_key(48)
         assert isinstance(key, OctKey)
-        assert len(key.private_key) == 32  # 16 bytes as hex
+        assert len(key.private_key) == 96  # 48 bytes as hex
+        with pytest.raises(InvalidKeyError, match="32 random bytes"):
+            algo.generate_key(16)
 
     def test_hmac_generated_key_works_for_signing(self):
         """Test that generated key can be used for signing and verification."""
@@ -1122,7 +999,7 @@ class TestRSAGenerateKey:
         algo = RS256Algorithm()
         key = algo.generate_key(2048)
         assert isinstance(key, RSAKey)
-        private_key = key._get_private_key()
+        private_key = key._get_private_key_obj()
         assert private_key.key_size == 2048
 
     def test_rs384_generate_key_3072(self):
@@ -1130,7 +1007,7 @@ class TestRSAGenerateKey:
         algo = RS384Algorithm()
         key = algo.generate_key(3072)
         assert isinstance(key, RSAKey)
-        private_key = key._get_private_key()
+        private_key = key._get_private_key_obj()
         assert private_key.key_size == 3072
 
     def test_rs512_generate_key_4096(self):
@@ -1138,7 +1015,7 @@ class TestRSAGenerateKey:
         algo = RS512Algorithm()
         key = algo.generate_key(4096)
         assert isinstance(key, RSAKey)
-        private_key = key._get_private_key()
+        private_key = key._get_private_key_obj()
         assert private_key.key_size == 4096
 
     def test_rsa_generated_key_works_for_signing(self):
@@ -1159,7 +1036,7 @@ class TestRSAPSSGenerateKey:
         algo = PS256Algorithm()
         key = algo.generate_key(2048)
         assert isinstance(key, RSAKey)
-        private_key = key._get_private_key()
+        private_key = key._get_private_key_obj()
         assert private_key.key_size == 2048
 
     def test_ps384_generate_key(self):
@@ -1248,7 +1125,7 @@ class TestEdDSAGenerateKey:
         key = algo.generate_key()
         assert isinstance(key, OKPKey)
         # Verify it's Ed25519 by checking the key type
-        private_key = key._get_private_key()
+        private_key = key._get_private_key_obj()
         assert type(private_key).__name__ == "Ed25519PrivateKey"
 
     def test_ed448_generate_key(self):
@@ -1257,7 +1134,7 @@ class TestEdDSAGenerateKey:
         key = algo.generate_key()
         assert isinstance(key, OKPKey)
         # Verify it's Ed448 by checking the key type
-        private_key = key._get_private_key()
+        private_key = key._get_private_key_obj()
         assert type(private_key).__name__ == "Ed448PrivateKey"
 
     def test_eddsa_generated_key_works_for_signing(self):
