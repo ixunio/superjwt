@@ -1,4 +1,4 @@
-SuperJWT provides specific exceptions or warnings in different scenarios.
+SuperJWT has its own exceptions and warnings, all in `superjwt.exceptions`.
 
 ## Exceptions
 
@@ -57,7 +57,25 @@ The base exception of the SuperJWT library. It can be used to catch all SuperJWT
 ### `InvalidTokenError`
 <small>*inherits from `SuperJWTError`*</small>
 
-Generic error when token is invalid (bad format, cannot be verified, cannot be validated).
+The token must be refused, whatever the reason: its format, its signature or its content. This is the error to catch around `decode()`:
+
+```python
+from superjwt import Alg, JWTClaims, decode
+from superjwt.exceptions import InvalidTokenError
+
+secret_key = "your-secret-key-of-len-32-bytes!"
+
+def authenticate(compact: str) -> JWTClaims | None:
+    try:
+        return decode(compact, secret_key, Alg.HS256)
+    except InvalidTokenError:
+        return None  # answer with "401 Unauthorized"
+
+print(authenticate("invalid-token-format"))
+#> None
+```
+
+The other errors are not the fault of the token: an [`InvalidKeyError`](#invalidkeyerror) or an [`InvalidAlgorithmError`](#invalidalgorithmerror) comes from your configuration, and a `TypeError` or a `ValueError` from your code.
 
 /// details | Code Example
     type: example
@@ -105,7 +123,7 @@ try:
     decode(forged, secret_key, Alg.HS256)
 except SignatureVerificationError as e:
     print(e)
-    #> Signature verification failed, the token may have been tampered with!
+    #> Signature verification failed, the token may have been tampered with
 ```
 ///
 
@@ -125,7 +143,7 @@ try:
     decode(compact, wrong_key, Alg.HS256)
 except SignatureVerificationError as e:
     print(e)
-    #> Signature verification failed, the token may have been tampered with!
+    #> Signature verification failed, the token may have been tampered with
 ```
 ///
 
@@ -136,7 +154,7 @@ except SignatureVerificationError as e:
 ### `InvalidHeadersError`
 <small>*inherits from `InvalidTokenError`*</small>
 
-Raised when JWT headers are malformed or contain invalid values.
+Raised when the headers cannot be read or written, or are refused.
 
 /// details | Code Example
     type: example
@@ -152,11 +170,10 @@ parts = valid_token.split(b".")
 invalid_compact = b".".join([b"!!!invalid-base64!!!", parts[1], parts[2]])
 
 try:
-    # Create a token with invalid b64 header which is not supported
     decode(invalid_compact, secret_key, Alg.HS256)
 except InvalidHeadersError as e:
     print(e)
-    #> Headers are not encoded as a valid Base64url
+    #> Headers are not valid Base64url
 ```
 ///
 
@@ -183,7 +200,7 @@ try:
 except HeadersValidationError as e:
     print(e)
     #> Header validation failed
-    #> header ('alg',) = INVALID_ALG -> validation failed (value_error): 
+    #> ('alg',) -> validation failed (value_error): 
     #>   Value error, 'INVALID_ALG' is not a valid algorithm
 ```
 ///
@@ -199,7 +216,7 @@ Raised when the algorithm in the JWT header doesn't match the expected algorithm
     type: example
 
 ```python
-from superjwt import Alg, JOSEHeader, Validation, decode, encode, inspect
+from superjwt import Alg, Validation, decode, inspect
 from superjwt.exceptions import AlgorithmMismatchError
 
 secret_key = "your-secret-key-of-len-32-bytes!"
@@ -212,7 +229,7 @@ compact = (
     "Mp0Pcwsz5VECK11Kf2ZZNF_SMKu5CgBeLN9ZOP04kZo"
 )
 print(inspect(compact).headers["alg"])
-#> 'HS512'
+#> HS512
 
 try:
     # Decode expecting HS256 but header says HS512
@@ -229,31 +246,31 @@ except AlgorithmMismatchError as e:
 ### `InvalidPayloadError`
 <small>*inherits from `InvalidTokenError`*</small>
 
-Raised when the payload is not valid JSON or not a proper mapping (dict).
+Raised when the payload is not valid JSON or not a proper mapping (dict). The payload is only read after the signature is verified: a token with a wrong signature raises a [`SignatureVerificationError`](#signatureverificationerror).
 
 /// details | Code Example
     type: example
 
 ```python
-import json
 from superjwt import Alg, decode
 from superjwt.exceptions import InvalidPayloadError
-from superjwt.utils import urlsafe_b64encode
 
 secret_key = "your-secret-key-of-len-32-bytes!"
 
-# Create a token with invalid payload (not a JSON object)
-header = urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-payload = urlsafe_b64encode(b"not-valid-json")
-fake_signature = urlsafe_b64encode(b"fake")
-
-malformed_token = header + b"." + payload + b"." + fake_signature
+# The signature of this token is correct, but its payload is the text "not-valid-json"
+malformed_token = (
+    b"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+    b"."
+    b"bm90LXZhbGlkLWpzb24"
+    b"."
+    b"9xK6GWzWNvp-jK49SfyWxy0eBJBFvFqKgGbqQNwKWmQ"
+)
 
 try:
     decode(malformed_token, secret_key, Alg.HS256)
 except InvalidPayloadError as e:
     print(e)
-    #> The payload segment is not valid JSON
+    #> Payload is not valid JSON
 ```
 ///
 
@@ -263,6 +280,8 @@ except InvalidPayloadError as e:
 <small>*inherits from `InvalidPayloadError`*</small>
 
 Raised when claims data fails Pydantic validation.
+
+The text of the error does not show the values of the claims, since errors often end up in logs and claims can be personal data. It has their names, with the keys of a `dict` inside a claim: do not use personal data as a key. If you need the values, they are in the `validation_errors` attribute, in the format of [Pydantic errors](https://docs.pydantic.dev/latest/errors/errors/).
 
 /// details | Code Example
     type: example
@@ -283,7 +302,7 @@ try:
 except ClaimsValidationError as e:
     print(e)
     #> Claims validation failed
-    #> claim ('iss', 'str') = 12345 -> validation failed (string_type): 
+    #> ('iss',) -> validation failed (string_type): 
     #>   Input should be a valid string
 
 invalid_compact = encode(
@@ -299,7 +318,7 @@ try:
 except ClaimsValidationError as e:
     print(e)
     #> Claims validation failed
-    #> claim ('iss', 'str') = 12345 -> validation failed (string_type): 
+    #> ('iss',) -> validation failed (string_type): 
     #>   Input should be a valid string
 
 ```
@@ -326,7 +345,7 @@ try:
 except ClaimsValidationError as e:
     print(e)
     #> Claims validation failed
-    #> claim ('user_id',) = ... -> validation failed (missing): Field required
+    #> ('user_id',) -> validation failed (missing): Field required
 
 invalid_compact = encode(
     invalid_claims,
@@ -341,7 +360,7 @@ try:
 except ClaimsValidationError as e:
     print(e)
     #> Claims validation failed
-    #> claim ('user_id',) = ... -> validation failed (missing): Field required
+    #> ('user_id',) -> validation failed (missing): Field required
 
 ```
 ///

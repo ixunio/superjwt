@@ -1,500 +1,240 @@
+"""How the claims and the headers of a token are validated: with which model, and at which
+time."""
+
 import json
-from datetime import UTC, datetime, timedelta
+import re
+from dataclasses import replace
+from datetime import datetime
 from enum import Enum
 from inspect import isclass
-from typing import Annotated, Any, Self
+from typing import Any, Generic, TypeVar, overload
 
-from pydantic import (
-    BaseModel,
-    Field,
-    HttpUrl,
-    PlainSerializer,
-    UrlConstraints,
-    ValidationInfo,
-    field_validator,
-    model_validator,
+from pydantic import BaseModel
+from pydantic_core import PydanticSerializationError
+
+from superjwt.models import (
+    DEFAULT_TIME_SETTINGS,
+    TIME_SETTINGS_KEY,
+    JOSEHeader,
+    JWTBaseModel,
+    JWTClaims,
+    Operation,
+    TimeSettings,
 )
-
-from superjwt.algorithms import Alg
-from superjwt.exceptions import (
-    TokenExpiredError,
-    TokenNotYetValidError,
-)
-from superjwt.utils import delta_datetime_timestamp
+from superjwt.utils import describe_value, dump_json_object, seconds_between
 
 
-class JWTBaseModel(BaseModel):
-    model_config = {"extra": "allow", "revalidate_instances": "always"}
+_FUNCTION_ERROR_RE = re.compile(r"(Error calling function `[^`]*`).*", re.DOTALL)
 
-    internal__now: Annotated[datetime | None, Field(exclude=True, repr=False)] = None
-
-    def revalidate(self, context: dict[str, Any] | None = None) -> None:
-        """Re-validate the pydantic instance against its own model."""
-        self.model_validate(self, context=context)
-
-    def to_dict(self) -> dict[str, Any]:
-        return self.model_dump(exclude_none=True)
-
-    def to_json(self) -> str:
-        return self.model_dump_json(exclude_none=True)
-
-    def spoof_time(self, set_now: datetime | None) -> None:
-        """Spoof the current time for testing purposes. Set to None to disable spoofing."""
-        self.internal__now = set_now
+ModelT = TypeVar("ModelT", bound=JWTBaseModel)
 
 
-class Operation(str, Enum):
-    """Flags to indicate the operation type for validation context."""
+def construct_unvalidated(
+    model: type[JWTBaseModel], data: dict[str, Any]
+) -> JWTBaseModel:
+    """Make an instance from data that is not validated, whatever its names are.
 
-    ENCODE = "encode"
-    DECODE = "decode"
-
-
-class HttpsUrl(HttpUrl):
-    _constraints = UrlConstraints(max_length=2083, allowed_schemes=["https"])
-
-
-class JOSEHeader(JWTBaseModel):
-    alg: Annotated[
-        str,
-        Field(description="algorithm - the algorithm used to sign the JWT"),
-    ]
-
-    typ: Annotated[
-        str | None,
-        Field(description="type - the type of the payload contained in the JWT"),
-    ] = "JWT"
-
-    kid: Annotated[
-        str | None,
-        Field(
-            description="key ID - a hint indicating which key was used to secure the JWT"
-        ),
-    ] = None
-
-    crit: Annotated[
-        list[str] | None,
-        Field(
-            description="Critical headers - a list of header parameters that must be understood and processed"
-        ),
-    ] = None
-
-    @field_validator("alg")
-    @classmethod
-    def validate_alg(cls, value: str) -> str:
-        """Validate that the algorithm is a valid algorithm name and normalize to string."""
-
-        # Check if it's a valid algorithm
-        if value not in Alg.__members__:
-            raise ValueError(f"'{value}' is not a valid algorithm")
-
-        return value
-
-    @field_validator("crit")
-    @classmethod
-    def validate_crit(cls, value: list[str] | None, info: ValidationInfo):
-        if value is None:
-            return value
-
-        if value is not None and len(value) == 0:  # empty list is forbidden
-            raise ValueError("'crit' header must be a non-empty list of strings")
-
-        for el in value:
-            if el not in info.data.keys():
-                raise ValueError(f"'crit' header missing '{el}'")
-
-        return value
-
-
-def serialize_jwtdatetime_timestamp_to_int(value: datetime | int | float) -> int:
-    if isinstance(value, (int, float)):
-        return int(value)
-    else:
-        return int(value.timestamp())
-
-
-def serialize_jwtdatetime_timestamp_to_float(value: datetime | int | float) -> float:
-    if isinstance(value, (int, float)):
-        return float(value)
-    else:
-        return value.timestamp()
-
-
-JWTDatetimeInt = Annotated[
-    datetime,
-    PlainSerializer(serialize_jwtdatetime_timestamp_to_int),
-]
-JWTDatetimeFloat = Annotated[
-    datetime,
-    PlainSerializer(serialize_jwtdatetime_timestamp_to_float),
-]
-
-
-class JWTClaimsModel(JWTBaseModel):
-    iss: Annotated[
-        str | None,
-        Field(description="issuer - the issuer of the JWT"),
-    ] = None
-    sub: Annotated[
-        str | None,
-        Field(description="subject - the subject of the JWT (the user)"),
-    ] = None
-    aud: Annotated[
-        str | list[str] | None,
-        Field(description="audience - the recipient for which the JWT is intended"),
-    ] = None
-    iat: Annotated[
-        JWTDatetimeInt | None,
-        Field(description="issued at time - the time at which the JWT was issued"),
-    ] = None
-    nbf: Annotated[
-        JWTDatetimeInt | None,
-        Field(
-            description="not before time - the time before which the JWT must not be accepted"
-        ),
-    ] = None
-    exp: Annotated[
-        JWTDatetimeInt | None,
-        Field(description="expiration time - the time after which the JWT expires"),
-    ] = None
-    jti: Annotated[
-        str | None,
-        Field(description="JWT ID - a unique identifier for the JWT"),
-    ] = None
-
-
-DEFAULT_LEEWAY_SECONDS: float = 5.0
-DEFAULT_ALLOW_FUTURE_IAT: bool = False
-
-
-class JWTClaims(JWTClaimsModel):
+    model_construct(**data) fails when a claim has the name of one of its arguments, and it
+    would set a private attribute from a claim that has its name.
     """
-    JWT standard claims as per RFC 7519.
+    reserved = {name for name in data if name == "cls" or name.startswith("_")}
+    instance = model.model_construct(
+        **{name: value for name, value in data.items() if name not in reserved}
+    )
+    if instance.__pydantic_extra__ is not None:
+        instance.__pydantic_extra__.update({name: data[name] for name in reserved})
+    return instance
+
+
+class ValidationConfig(Generic[ModelT]):
+    """How to validate claims: with which model, and how time is checked.
+
+    What is not given has its default value: the model and the settings of the claims when
+    they are an instance of a model, otherwise JWTClaims and the settings of SuperJWT. To
+    check nothing but the signature, use Validation.DISABLE.
     """
 
-    internal__leeway: Annotated[float, Field(exclude=True, repr=False)] = (
-        DEFAULT_LEEWAY_SECONDS
-    )
-    internal__allow_future_iat: Annotated[bool, Field(exclude=True, repr=False)] = (
-        DEFAULT_ALLOW_FUTURE_IAT
-    )
+    # for type checkers: decode() returns an instance of the model
+    @overload
+    def __init__(
+        self: "ValidationConfig[JWTClaims]",
+        *,
+        model: None = None,
+        now: datetime | None = None,
+        leeway: float | None = None,
+        allow_future_iat: bool | None = None,
+    ) -> None: ...
 
-    @property
-    def now(self) -> datetime:
-        """Get the current time."""
-        if self.internal__now is None:
-            return datetime.now(UTC)
-        return self.internal__now
-
-    def set_leeway(self, leeway_seconds: float) -> None:
-        """Set the leeway (in seconds) for time-based claim validations."""
-        if leeway_seconds < 0:
-            raise ValueError("Leeway must be a non-negative float")
-        self.internal__leeway = leeway_seconds
-
-    def allow_future_iat(self) -> None:
-        """Allow 'iat' claim to be in the future (disable the check)."""
-        self.internal__allow_future_iat = True
-
-    def disallow_future_iat(self) -> None:
-        """Disallow 'iat' claim to be in the future (enable the check)."""
-        self.internal__allow_future_iat = False
-
-    @model_validator(mode="after")
-    def validate_time_integrity(self, info: ValidationInfo) -> Self:
-        operation = info.context.get("operation") if info.context else None
-
-        # check nbf >= iat
-        if self.nbf is not None and self.iat is not None:
-            if self.nbf < self.iat:
-                raise ValueError(
-                    "'nbf' claim must be greater than or equal to 'iat' claim"
-                )
-
-        # check nbf < exp (token must be valid for some period)
-        if self.nbf is not None and self.exp is not None:
-            if self.nbf >= self.exp:
-                raise ValueError("'nbf' claim must be less than or equal to 'exp' claim")
-
-        # check iat <= now, modulo leeway
-        if self.iat is not None and not self.internal__allow_future_iat:
-            if delta_datetime_timestamp(self.iat, self.now) > self.internal__leeway:
-                raise ValueError("'iat' claim must not be in the future")
-
-        # check nbf <= now, modulo leeway
-        if operation == Operation.DECODE:
-            if self.nbf is not None:
-                if delta_datetime_timestamp(self.nbf, self.now) > self.internal__leeway:
-                    raise TokenNotYetValidError()
-
-        # check exp > now, modulo leeway
-        if self.exp is not None:
-            if delta_datetime_timestamp(self.now, self.exp) >= self.internal__leeway:
-                raise TokenExpiredError()
-
-        return self
-
-    def with_issued_at(self) -> Self:
-        """Return a new JWTClaims instance with the 'iat' claim set to current time."""
-
-        # case iat AND exp were set
-        iat = getattr(self, "iat", None)
-        exp = getattr(self, "exp", None)
-        if exp is not None and iat is not None:
-            # preserve original delta between iat and exp
-            delta = exp - iat
-            return self.model_copy(update={"iat": self.now, "exp": self.now + delta})
-
-        return self.model_copy(update={"iat": self.now})
-
-    def with_expiration(
+    @overload
+    def __init__(
         self,
         *,
-        minutes: int | None = None,
-        hours: int | None = None,
-        days: int | None = None,
-    ) -> Self:
-        """Return a new JWTClaims instance with the 'exp' claim set to current time plus the specified delta."""
-
-        for delta in (minutes, hours, days):
-            if delta is not None and not isinstance(delta, (int, float)):
-                raise TypeError(
-                    "Expiration minutes, hours, and days must be valid numbers"
-                )
-            if delta is not None and delta <= 0:
-                raise ValueError(
-                    "Expiration minutes, hours, and days must be positive numbers"
-                )
-        exp_time = self.now + timedelta(
-            minutes=minutes or 0, hours=hours or 0, days=days or 0
-        )
-
-        # case iat was already set
-        iat = getattr(self, "iat", None)
-        if iat is not None:
-            # rewrite iat value
-            return self.model_copy(update={"iat": self.now, "exp": exp_time})
-
-        return self.model_copy(update={"exp": exp_time})
-
-
-class ValidationConfig:
-    """JWT validation configuration (immutable from library perspective)."""
+        model: type[ModelT],
+        now: datetime | None = None,
+        leeway: float | None = None,
+        allow_future_iat: bool | None = None,
+    ) -> None: ...
 
     def __init__(
         self,
         *,
-        enabled: bool = True,
-        model: type[JWTBaseModel] = JWTBaseModel,
-        forward_pydantic_model: bool = True,
+        model: type[Any] | None = None,
         now: datetime | None = None,
         leeway: float | None = None,
         allow_future_iat: bool | None = None,
-        **kwargs: Any,
     ) -> None:
-        self.enabled = enabled
-        self.model = model
-        self.forward_pydantic_model = forward_pydantic_model
+        if model is not None and not (isclass(model) and issubclass(model, JWTBaseModel)):
+            raise TypeError(
+                "Validation model must be a class inheriting from JWTBaseModel"
+            )
+        self.model: type[JWTBaseModel] | None = model
         self.now = now
         self.leeway = leeway
         self.allow_future_iat = allow_future_iat
+        self._complete(DEFAULT_TIME_SETTINGS)  # refuses a wrong setting
+
+    def _complete(self, settings: TimeSettings) -> TimeSettings:
+        """Get these settings, with the ones of this configuration in their place."""
+        given: dict[str, Any] = {
+            "now": self.now,
+            "leeway": self.leeway,
+            "allow_future_iat": self.allow_future_iat,
+        }
+        given = {name: value for name, value in given.items() if value is not None}
+        return replace(settings, **given) if given else settings
 
 
-class Validation:
-    """Internal validation executor that performs the actual validation work."""
+class Validation(Enum):
+    """What to do with claims or headers when no model is given: validate them with the
+    default model, or not at all."""
 
-    # Validation flags
-    class Flags(str, Enum):
-        DEFAULT = "default"
-        DISABLE = "disable"
+    DEFAULT = "default"
+    DISABLE = "disable"
 
-    DEFAULT = Flags.DEFAULT
-    DISABLE = Flags.DISABLE
 
-    def __init__(
-        self,
-        enabled: bool,
-        model: type[JWTBaseModel],
-        now: datetime | None = None,
-        leeway: float | None = None,
-        allow_future_iat: bool | None = None,
-    ):
-        self.enabled = enabled
-        self.model = model
-        self.now = now
-        self.leeway = leeway
-        self.allow_future_iat = allow_future_iat
+ClaimsValidation = type[JWTBaseModel] | ValidationConfig[Any] | Validation
+HeadersValidation = type[JOSEHeader] | Validation
 
-    def _internal_params_matrix(self) -> list[tuple[str, Any]]:
-        return [
-            ("now", None),
-            ("leeway", DEFAULT_LEEWAY_SECONDS),
-            ("allow_future_iat", DEFAULT_ALLOW_FUTURE_IAT),
-        ]
 
-    def _get_internal_cfg(self) -> dict[str, Any]:
-        """Get internal config values as a dict for injection into validation."""
-        internal_config = {}
-        if self.enabled and issubclass(self.model, JWTClaims):
-            for param, _ in self._internal_params_matrix():
-                value = getattr(self, param)
-                if value is not None:
-                    internal_config[f"internal__{param}"] = value
-        return internal_config
+def _choose_model(
+    validation: object, default: type[ModelT], base: type[ModelT], expected: str
+) -> type[ModelT] | None:
+    if validation is Validation.DEFAULT:
+        return default
+    if validation is Validation.DISABLE:
+        return None
+    if isclass(validation) and issubclass(validation, base):
+        return validation
+    raise TypeError(f"{expected}, not {describe_value(validation)}")
 
-    def run(
-        self,
-        data: JWTBaseModel | dict[str, Any],
-        operation: Operation | None = None,
-        dump_dict: bool = False,
-        dump_json: bool = False,
-    ) -> tuple[JWTBaseModel, dict[str, Any], str]:
-        if not isinstance(data, (JWTBaseModel, dict)):
-            raise TypeError("Wrong type during data preparation and validation")
 
-        # case pydantic model
-        if isinstance(data, JWTBaseModel):
-            return self.validate_from_pydantic_instance(
-                data, operation, dump_dict, dump_json
-            )
-        # case dict
-        if isinstance(data, dict):
-            return self.validate_from_dict(data, operation, dump_dict, dump_json)
+def choose_claims_validation(
+    validation: ClaimsValidation, claims: object = None
+) -> tuple[type[JWTBaseModel] | None, TimeSettings]:
+    """Get the model that validates claims, or None for no validation, and how time is
+    checked. An instance of a model brings its own ones, for what is not chosen."""
+    default: type[JWTBaseModel] = JWTClaims
+    settings = DEFAULT_TIME_SETTINGS
+    if isinstance(claims, JWTBaseModel):
+        default, settings = type(claims), claims._get_time_settings()
+    if isinstance(validation, ValidationConfig):
+        return validation.model or default, validation._complete(settings)
+    model = _choose_model(
+        validation,
+        default,
+        JWTBaseModel,
+        "'validation' must be a class inheriting from JWTBaseModel, a ValidationConfig, "
+        "Validation.DEFAULT or Validation.DISABLE",
+    )
+    return model, settings
 
-    def validate_from_pydantic_instance(
-        self,
-        data_pydantic: JWTBaseModel,
-        operation: Operation | None,
-        dump_dict: bool = False,
-        dump_json: bool = False,
-    ) -> tuple[JWTBaseModel, dict[str, Any], str]:
-        """Validate data when provided as a pydantic instance."""
-        data_dict = data_pydantic.to_dict()
 
-        # Validation is disabled
-        if self.enabled is False:
-            return (
-                data_pydantic,
-                data_dict,
-                data_pydantic.to_json(),
-            )
+def choose_headers_validation(
+    validation: HeadersValidation, headers: object = None
+) -> type[JOSEHeader] | None:
+    """Get the model that validates headers, or None for no validation."""
+    default = type(headers) if isinstance(headers, JOSEHeader) else JOSEHeader
+    return _choose_model(
+        validation,
+        default,
+        JOSEHeader,
+        "'headers_validation' must be a class inheriting from JOSEHeader, "
+        "Validation.DEFAULT or Validation.DISABLE",
+    )
 
-        # Validation is enabled
-        data_pydantic = self.model.model_validate(
-            data_dict | self._get_internal_cfg(),
-            context={"operation": operation},
-        )
-        return (
-            data_pydantic,
-            data_pydantic.to_dict() if dump_dict else {},
-            data_pydantic.to_json() if dump_json else "{}",
-        )
 
-    def validate_from_dict(
-        self,
-        data: dict[str, Any],
-        operation: Operation | None,
-        dump_dict: bool = False,
-        dump_json: bool = False,
-    ) -> tuple[JWTBaseModel, dict[str, Any], str]:
-        """Validate data when provided as a dict."""
-        # Validation is disabled
-        if self.enabled is False:
-            return (
-                self.model.model_construct(**data),
-                data,
-                json.dumps(data) if dump_json else "{}",
-            )
+def validate(
+    data: JWTBaseModel | dict[str, Any],
+    model: type[ModelT],
+    operation: Operation,
+    settings: TimeSettings = DEFAULT_TIME_SETTINGS,
+) -> ModelT:
+    """Validate claims or headers, and get them in a new instance of the model."""
+    context = {"operation": operation, TIME_SETTINGS_KEY: settings}
+    if isinstance(data, JWTBaseModel):
+        if type(data) is model:
+            return data._get_validated_copy(context)
+        data = data._to_token_dict()  # another model reads what the token would have
+    return model.model_validate(data, context=context)
 
-        # Validation is enabled
-        data_pydantic = self.model.model_validate(
-            data | self._get_internal_cfg(),
-            context={"operation": operation},
-        )
 
-        return (
-            data_pydantic,
-            data_pydantic.to_dict() if dump_dict else {},
-            data_pydantic.to_json() if dump_json else "{}",
-        )
+def write_json(
+    data: JWTBaseModel | dict[str, Any],
+    model: type[JWTBaseModel] | None = None,
+    settings: TimeSettings = DEFAULT_TIME_SETTINGS,
+) -> str:
+    """Write claims or headers as they are in a token, once a model accepts them, if there is
+    one. Any fault raises a ValueError.
 
-    @classmethod
-    def get(
-        cls,
-        data: JWTBaseModel | dict[str, Any],
-        validation: type[JWTBaseModel] | ValidationConfig | str | None,
-        default_validation: type[JWTBaseModel],
-        fallback_model: type[JWTBaseModel] = JWTBaseModel,
-    ) -> "Validation":
-        ##############################
-        # case validation is DISABLED
+    An instance of this model is checked, then written as it is: its validators have already
+    changed what they had to, and some of them would change it twice.
+    """
+    try:
+        if model is None:
+            return dump_json_object(data) if isinstance(data, dict) else data.to_json()
+
+        checked = validate(data, model, Operation.ENCODE, settings)
+        if isinstance(data, JWTBaseModel) and type(data) is model:
+            _refuse_dict_for_model(data, checked)
+            text = data.to_json()
+        else:
+            text = checked.to_json()
+    except PydanticSerializationError as e:
+        # after the name of a function, what it says can have the value
+        raise ValueError(_FUNCTION_ERROR_RE.sub(r"\1", str(e))) from None
+    for claims in (checked, data):
+        if isinstance(claims, JWTClaims) and type(claims) is model:
+            _check_written_dates(text, claims)
+    return text
+
+
+def _refuse_dict_for_model(value: Any, checked: Any) -> None:
+    """Refuse an instance where a dict was put in the place of a model: it was checked by the
+    names of the fields, which are not the ones that it would be signed with."""
+    if isinstance(checked, BaseModel):
+        if isinstance(value, dict):
+            raise ValueError(f"A dict is in the place of a {type(checked).__name__}")
+        for name, inside in checked.__dict__.items():
+            _refuse_dict_for_model(getattr(value, name, None), inside)
+    elif isinstance(checked, (list, tuple)) and isinstance(value, (list, tuple)):
+        for item, inside in zip(value, checked, strict=False):
+            _refuse_dict_for_model(item, inside)
+    elif isinstance(checked, dict) and isinstance(value, dict):
+        for key, inside in checked.items():
+            _refuse_dict_for_model(value.get(key), inside)
+
+
+def _check_written_dates(text: str, claims: JWTClaims) -> None:
+    """Check that the dates of a token are the ones of these claims. A model can give a date
+    to replace None, or write it in another way."""
+    written = json.loads(text)
+    for name in claims._checked_names:
+        date, date_written = getattr(claims, name), written.get(name)
+        if date is None and date_written is None:
+            continue
         if (
-            validation is cls.DISABLE
-            or validation is None
-            or (isinstance(validation, ValidationConfig) and validation.enabled is False)
+            date is None
+            or date_written is None
+            or abs(seconds_between(date_written, date)) >= 1  # it can lose its decimals
         ):
-            return cls(enabled=False, model=fallback_model)
-
-        ##############################
-        # case validation is ENABLED
-
-        # Start with None values
-        enabled = True
-        model = default_validation
-        forward_pydantic_model = True
-        now = None
-        leeway = None
-        allow_future_iat = None
-
-        # 1. case DEFAULT/AUTOMATIC behavior
-        if validation is cls.DEFAULT:
-            model = default_validation
-            forward_pydantic_model = True
-
-        # 2. case CUSTOM (ValidationConfig instance sent explicitly)
-        elif isinstance(validation, ValidationConfig):
-            enabled = validation.enabled
-            model = validation.model
-            forward_pydantic_model = validation.forward_pydantic_model
-            now = validation.now
-            leeway = validation.leeway
-            allow_future_iat = validation.allow_future_iat
-
-        # 3 case CUSTOM (Pydantic model sent explicitly)
-        #   --> we never forward the data pydantic model in the scenario where data is a pydantic instance
-        elif isclass(validation) and issubclass(validation, JWTBaseModel):
-            model = validation
-            forward_pydantic_model = False
-
-        else:
-            raise TypeError("Wrong validation object type")
-
-        # finalize internal config
-        if isinstance(data, JWTBaseModel):
-            if forward_pydantic_model is True:
-                # forward data model type to validation model
-                model = type(data)
-            # always forward internal config from data model if it's JWTClaims
-            if isinstance(data, JWTClaims) and issubclass(model, JWTClaims):
-                if now is None:
-                    now = data.internal__now
-                if leeway is None:
-                    leeway = data.internal__leeway
-                if allow_future_iat is None:
-                    allow_future_iat = data.internal__allow_future_iat
-        else:
-            # set default values for unset internal config
-            # --> data is a dict and carries no config
-            if issubclass(model, JWTClaims):
-                if leeway is None:
-                    leeway = DEFAULT_LEEWAY_SECONDS
-                if allow_future_iat is None:
-                    allow_future_iat = DEFAULT_ALLOW_FUTURE_IAT
-
-        return cls(
-            enabled=enabled,
-            model=model,
-            now=now,
-            leeway=leeway,
-            allow_future_iat=allow_future_iat,
-        )
+            raise ValueError(f"'{name}' claim is not written as it was checked")

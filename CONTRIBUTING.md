@@ -25,6 +25,8 @@ These are the checks of the CI:
 ```bash
 ruff format .    # format the code
 ruff check .     # find mistakes
+mypy             # check the types, with two tools
+pyright
 pytest           # run the tests, and show the lines that they do not run
 ```
 
@@ -41,7 +43,8 @@ mkdocs serve
 | --- | --- |
 | `jwt.py` | `encode()`, `decode()` and `inspect()`: the claims |
 | `jws.py` | The compact form of a token: headers, payload and signature |
-| `validations.py` | `JWTClaims` and `JOSEHeader`, and how they are validated |
+| `models.py` | `JWTClaims` and `JOSEHeader`, the checks of dates and critical headers |
+| `validations.py` | Which model validates, with which settings |
 | `algorithms.py` | How each algorithm signs and verifies |
 | `keys.py` | The keys, and the refusal of the weak ones |
 | `key_formats.py` | What a key looks like, to refuse a public key as an HMAC secret |

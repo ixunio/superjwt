@@ -5,8 +5,8 @@ import pytest
 
 from superjwt.utils import (
     as_bytes,
-    delta_datetime_timestamp,
     pydantic_validation_errors_to_str,
+    seconds_between,
     trim_str,
     urlsafe_b64decode,
     urlsafe_b64encode,
@@ -112,7 +112,7 @@ def test_trim_str():
 
 
 def test_pydantic_validation_errors_to_str():
-    """Test formatting pydantic validation errors with trimming."""
+    """Test formatting pydantic validation errors, without the values."""
     # Basic case with normal-sized inputs
     err1 = {
         "loc": ("field", "sub"),
@@ -122,27 +122,14 @@ def test_pydantic_validation_errors_to_str():
     }
     result = pydantic_validation_errors_to_str([err1])
     assert "('field', 'sub')" in result
-    assert "test_value" in result
+    assert "test_value" not in result
     assert "validation failed (value_error)" in result
     assert "invalid" in result
 
     # Empty loc
     err2 = {"loc": (), "input": 123, "type": "type_error", "msg": "wrong type"}
     result = pydantic_validation_errors_to_str([err2])
-    assert result.startswith(" = 123")
-    assert "validation failed (type_error): wrong type" in result
-
-    # Long input gets trimmed (250 chars -> 200 + "...")
-    long_input = "x" * 250
-    err3 = {
-        "loc": ("field",),
-        "input": long_input,
-        "type": "value_error",
-        "msg": "too long",
-    }
-    result = pydantic_validation_errors_to_str([err3])
-    assert "x" * 200 + "..." in result
-    assert "x" * 201 not in result  # Verify it was actually trimmed
+    assert result == "validation failed (type_error): wrong type"
 
     # Long loc gets trimmed (max_length=64 for loc)
     long_loc = ("a" * 100, "b" * 100)
@@ -150,9 +137,9 @@ def test_pydantic_validation_errors_to_str():
     result = pydantic_validation_errors_to_str([err4])
     # str(long_loc) is longer than 64, should be trimmed
     assert "..." in result
-    assert len(result.split(" = ")[0]) == 67  # 64 chars + "..."
+    assert len(result.split(" -> ")[0]) == 67  # 64 chars + "..."
 
-    # Missing type should show 'Not found'
+    # Missing type
     err5 = {
         "loc": ("required_field",),
         "input": {"some": "data"},
@@ -160,46 +147,45 @@ def test_pydantic_validation_errors_to_str():
         "msg": "Field required",
     }
     result = pydantic_validation_errors_to_str([err5])
-    assert "('required_field',)" in result
-    assert " = Not found " in result  # Should be 'None', not the actual input
-    assert "{'some': 'data'}" not in result  # Input should not appear
-    assert "validation failed (missing): Field required" in result
+    assert result == (
+        "('required_field',) -> validation failed (missing): Field required"
+    )
 
     # Multiple errors joined by newline
     result_multi = pydantic_validation_errors_to_str([err1, err2])
     lines = result_multi.split("\n")
     assert len(lines) == 2
     assert "('field', 'sub')" in lines[0]
-    assert " = 123" in lines[1]
+    assert "wrong type" in lines[1]
 
 
-def test_delta_datetime_timestamp():
-    """Test delta_datetime_timestamp with various input types."""
+def test_seconds_between():
+    """Test seconds_between with various input types."""
     # Test with datetime objects
     dt1 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
     dt2 = datetime(2026, 1, 1, 12, 0, 10, tzinfo=UTC)
-    assert delta_datetime_timestamp(dt2, dt1) == 10.0
-    assert delta_datetime_timestamp(dt1, dt2) == -10.0
+    assert seconds_between(dt2, dt1) == 10.0
+    assert seconds_between(dt1, dt2) == -10.0
 
     # Test with timestamps (floats)
     ts1 = 1000.0
     ts2 = 1010.5
-    assert delta_datetime_timestamp(ts2, ts1) == 10.5
-    assert delta_datetime_timestamp(ts1, ts2) == -10.5
+    assert seconds_between(ts2, ts1) == 10.5
+    assert seconds_between(ts1, ts2) == -10.5
 
     # Test with timestamps (ints)
     ts1_int = 1000
     ts2_int = 1010
-    assert delta_datetime_timestamp(ts2_int, ts1_int) == 10.0
-    assert delta_datetime_timestamp(ts1_int, ts2_int) == -10.0
+    assert seconds_between(ts2_int, ts1_int) == 10.0
+    assert seconds_between(ts1_int, ts2_int) == -10.0
 
     # Test with mixed types (datetime and timestamp)
     dt = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
     ts = dt.timestamp() + 5.5
-    assert delta_datetime_timestamp(ts, dt) == 5.5
-    assert delta_datetime_timestamp(dt, ts) == -5.5
+    assert seconds_between(ts, dt) == 5.5
+    assert seconds_between(dt, ts) == -5.5
 
     # Test zero difference
     dt_same = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
-    assert delta_datetime_timestamp(dt1, dt_same) == 0.0
-    assert delta_datetime_timestamp(1000.0, 1000) == 0.0
+    assert seconds_between(dt1, dt_same) == 0.0
+    assert seconds_between(1000.0, 1000) == 0.0

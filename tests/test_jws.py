@@ -2,8 +2,20 @@ import json
 
 import pytest
 
-from superjwt import inspect
-from superjwt.algorithms import Alg
+from superjwt import (
+    Alg,
+    ECKey,
+    JOSEHeader,
+    JWSToken,
+    OctKey,
+    OKPKey,
+    RSAKey,
+    Validation,
+    decode,
+    encode,
+    inspect,
+    set_max_token_bytes,
+)
 from superjwt.exceptions import (
     AlgorithmMismatchError,
     HeadersValidationError,
@@ -14,26 +26,18 @@ from superjwt.exceptions import (
     SizeExceededError,
 )
 from superjwt.jws import (
-    JWSToken,
     check_algorithm_match,
     check_compact_size,
-    decode_raw_headers,
-    decode_raw_payload,
-    decode_raw_signature,
-    extract_parts,
+    decode_headers,
+    decode_payload,
+    decode_signature,
     get_max_token_bytes,
     jws_decode,
     jws_encode,
-    make_signing_input,
-    prepare_signing_key,
-    prepare_verifying_key,
-    set_max_token_bytes,
-    validate_headers_and_algorithm,
-    verify_signature,
+    split_compact,
+    validate_headers,
 )
-from superjwt.keys import ECKey, OctKey, OKPKey, RSAKey
 from superjwt.utils import urlsafe_b64encode
-from superjwt.validations import JOSEHeader, Validation
 
 from .conftest import JWTCustomClaims
 
@@ -155,7 +159,7 @@ class TestJWSEncode:
         compact = jws_encode(
             None,
             claims_fixed_dt.to_json(),
-            b"my-secret-key-which-is-long-enough",
+            b"my-secret-key-bytes-32-long!!!!!",
             Alg.HS256.get_instance(),
         )
         assert isinstance(compact, bytes)
@@ -165,7 +169,7 @@ class TestJWSEncode:
         compact = jws_encode(
             None,
             claims_fixed_dt.to_json(),
-            "my-secret-key-which-is-long-enough",
+            "my-secret-key-string-32-long!!!!",
             Alg.HS256.get_instance(),
         )
         assert isinstance(compact, bytes)
@@ -192,7 +196,7 @@ class TestJWSDecode:
 
     def test_decode_with_bytes_key(self, claims_fixed_dt: JWTCustomClaims):
         """Test decoding with raw bytes key."""
-        key_bytes = b"my-secret-key-which-is-long-enough"
+        key_bytes = b"my-secret-key-bytes-32-long!!!!!"
         compact = jws_encode(
             None,
             claims_fixed_dt.to_json(),
@@ -240,7 +244,7 @@ class TestJWSDecode:
     def test_decode_wrong_key(self, claims_fixed_dt: JWTCustomClaims, secret_key: str):
         """Test decoding with wrong key."""
         key1 = OctKey.import_key(secret_key)
-        key2 = OctKey.import_key("different-key-which-is-long-enough")
+        key2 = OctKey.import_key("different-key-32-bytes-long!!!!!")
 
         compact = jws_encode(
             None,
@@ -259,41 +263,75 @@ class TestJWSDecode:
 
 
 class TestTokenFormat:
-    def test_extract_parts_valid(self):
-        """Test extracting parts from valid token."""
-        compact = b"header.payload.signature"
-        header, payload, sig = extract_parts(compact)
-        assert header == b"header"
-        assert payload == b"payload"
-        assert sig == b"signature"
+    def test_split_compact(self):
+        parts = (b"header", b"payload", b"signature")
+        assert split_compact(b"header.payload.signature") == parts
+        assert split_compact("header.payload.signature") == parts
 
-    def test_extract_parts_invalid_format(self):
-        """Test that invalid token format raises error."""
-        with pytest.raises(InvalidTokenError) as exc:
-            extract_parts(b"only.two.parts.here.invalid")
-        assert "exactly 3 parts" in str(exc.value)
+    @pytest.mark.parametrize("compact", ["", "header", "a.b", "a.b.c.d", b"a.b.c.d.e"])
+    def test_wrong_number_of_parts(self, compact):
+        with pytest.raises(InvalidTokenError, match="exactly 3 parts"):
+            split_compact(compact)
 
-    def test_extract_parts_missing_separator(self):
-        """Test token without proper separators."""
-        with pytest.raises(InvalidTokenError):
-            extract_parts(b"no-separators")
+    @pytest.mark.parametrize("compact", [None, 1, ["a", "b", "c"], bytearray(b"a.b.c")])
+    def test_token_of_another_type(self, compact):
+        for read in (inspect, lambda compact: decode(compact, "a" * 32, "HS256")):
+            with pytest.raises(TypeError, match="Token must be bytes or str, not"):
+                read(compact)
 
-    def test_extract_parts_detached_payload(self):
-        """Test extracting parts with detached payload."""
-        compact = b"header..signature"
-        payload_data = {"sub": "user123"}
+    def test_detached_payload(self, secret_key: str):
+        algorithm = Alg.HS256.get_instance()
+        payload = '{"sub":"me"}'
+        compact = jws_encode(None, payload, secret_key, algorithm)
+        detached = jws_encode(None, payload, secret_key, algorithm, detach_payload=True)
+        headers, _, signature = split_compact(compact)
+        assert split_compact(detached) == (headers, b"", signature)
 
-        header, payload, sig = extract_parts(compact, with_detached_payload=payload_data)
-        assert header == b"header"
-        assert payload != b""  # Should be re-encoded
-        assert sig == b"signature"
+        received = payload.encode()
+        assert jws_decode(
+            detached, secret_key, algorithm, with_detached_payload=received
+        ) == {"sub": "me"}
+        with pytest.raises(InvalidTokenError, match="already has a payload"):
+            jws_decode(compact, secret_key, algorithm, with_detached_payload=received)
+        with pytest.raises(InvalidPayloadError, match="no payload"):
+            jws_decode(detached, secret_key, algorithm)
 
-    def test_extract_parts_detached_payload_conflict(self):
-        """Test that non-empty payload with detached flag raises error."""
-        compact = b"header.payload.signature"
-        with pytest.raises(InvalidTokenError) as exc:
-            extract_parts(compact, with_detached_payload={"sub": "test"})
-        assert "Detached payload conflict" in str(exc.value)
+    def test_parts_of_an_inspected_token(self):
+        compact = b"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJtZSJ9.AAAA"
+        token = inspect(compact)
+        assert token == JWSToken(
+            headers={"alg": "HS256"},
+            payload={"sub": "me"},
+            signature=b"\0\0\0",
+            encoded_headers=b"eyJhbGciOiJIUzI1NiJ9",
+            encoded_payload=b"eyJzdWIiOiJtZSJ9",
+            encoded_signature=b"AAAA",
+        )
+        assert token.signing_input == b"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJtZSJ9"
+        assert token.compact == compact
+
+
+class TestSizeCheck:
+    def test_default_limit(self):
+        assert get_max_token_bytes() == 16 * 1024
+        for compact in (b"a" * 16 * 1024, "a" * 16 * 1024):
+            check_compact_size(compact)
+            with pytest.raises(SizeExceededError, match="exceeds maximum of 16384"):
+                check_compact_size(compact + compact[:1])
+
+    def test_custom_limit(self, secret_key: str):
+        compact = encode({"text": "a" * 2000}, secret_key, Alg.HS256)
+        default = get_max_token_bytes()
+        try:
+            set_max_token_bytes(1024)
+            with pytest.raises(SizeExceededError, match="exceeds maximum of 1024"):
+                decode(compact, secret_key, Alg.HS256)
+            with pytest.raises(SizeExceededError, match="exceeds maximum of 1024"):
+                encode({"text": "a" * 2000}, secret_key, Alg.HS256)
+            set_max_token_bytes(len(compact))
+            decode(compact, secret_key, Alg.HS256)
+        finally:
+            set_max_token_bytes(default)
 
 
 # ============================================================================
@@ -302,68 +340,68 @@ class TestTokenFormat:
 
 
 class TestDecodeParts:
-    def test_decode_raw_headers_valid(self):
+    def test_decode_headers_valid(self):
         """Test decoding valid headers."""
         headers_dict = {"alg": "HS256", "typ": "JWT"}
         encoded = urlsafe_b64encode(json.dumps(headers_dict).encode())
 
-        decoded = decode_raw_headers(encoded)
+        decoded = decode_headers(encoded)
         assert decoded == headers_dict
 
-    def test_decode_raw_headers_invalid_base64(self):
+    def test_decode_headers_invalid_base64(self):
         """Test decoding headers with invalid base64."""
         with pytest.raises(InvalidHeadersError) as exc:
-            decode_raw_headers(b"!!!invalid-base64!!!")
-        assert "not encoded as a valid Base64url" in str(exc.value)
+            decode_headers(b"!!!invalid-base64!!!")
+        assert "not valid Base64url" in str(exc.value)
 
-    def test_decode_raw_headers_invalid_json(self):
+    def test_decode_headers_invalid_json(self):
         """Test decoding headers with invalid JSON."""
         encoded = urlsafe_b64encode(b"{invalid json")
         with pytest.raises(InvalidHeadersError) as exc:
-            decode_raw_headers(encoded)
-        assert "not a valid JSON" in str(exc.value)
+            decode_headers(encoded)
+        assert "not valid JSON" in str(exc.value)
 
-    def test_decode_raw_headers_non_dict(self):
+    def test_decode_headers_non_dict(self):
         """Test decoding headers that are not a dict."""
         encoded = urlsafe_b64encode(json.dumps(["not", "a", "dict"]).encode())
         with pytest.raises(InvalidHeadersError) as exc:
-            decode_raw_headers(encoded)
-        assert "does not result in a mapping" in str(exc.value)
+            decode_headers(encoded)
+        assert "not a JSON object" in str(exc.value)
 
-    def test_decode_raw_payload_valid(self):
+    def test_decode_payload_valid(self):
         """Test decoding valid payload."""
         payload_dict = {"sub": "user123", "iat": 1234567890}
         encoded = urlsafe_b64encode(json.dumps(payload_dict).encode())
 
-        decoded = decode_raw_payload(encoded)
+        decoded = decode_payload(encoded)
         assert decoded == payload_dict
 
-    def test_decode_raw_payload_invalid_base64(self):
+    def test_decode_payload_invalid_base64(self):
         """Test decoding payload with invalid base64."""
         with pytest.raises(InvalidPayloadError) as exc:
-            decode_raw_payload(b"!!!invalid-base64!!!")
-        assert "not encoded as a valid Base64url" in str(exc.value)
+            decode_payload(b"!!!invalid-base64!!!")
+        assert "not valid Base64url" in str(exc.value)
 
-    def test_decode_raw_payload_non_dict(self):
+    def test_decode_payload_non_dict(self):
         """Test decoding payload that is not a dict."""
         encoded = urlsafe_b64encode(json.dumps("not a dict").encode())
         with pytest.raises(InvalidPayloadError) as exc:
-            decode_raw_payload(encoded)
-        assert "does not result in a mapping" in str(exc.value)
+            decode_payload(encoded)
+        assert "not a JSON object" in str(exc.value)
 
-    def test_decode_raw_signature_valid(self):
+    def test_decode_signature_valid(self):
         """Test decoding valid signature."""
         signature = b"binary-signature-data"
         encoded = urlsafe_b64encode(signature)
 
-        decoded = decode_raw_signature(encoded)
+        decoded = decode_signature(encoded)
         assert decoded == signature
 
-    def test_decode_raw_signature_invalid_base64(self):
+    def test_decode_signature_invalid_base64(self):
         """Test decoding signature with invalid base64."""
         with pytest.raises(InvalidTokenError) as exc:
-            decode_raw_signature(b"!!!invalid-base64!!!")
-        assert "not encoded as a valid Base64url" in str(exc.value)
+            decode_signature(b"!!!invalid-base64!!!")
+        assert "not valid Base64url" in str(exc.value)
 
     def test_decode_parts_complete(self):
         """Test decoding all parts together."""
@@ -375,42 +413,13 @@ class TestDecodeParts:
         encoded_payload = urlsafe_b64encode(json.dumps(payload_dict).encode())
         encoded_signature = urlsafe_b64encode(signature)
 
-        headers = decode_raw_headers(encoded_headers)
-        payload = decode_raw_payload(encoded_payload)
-        sig = decode_raw_signature(encoded_signature)
+        headers = decode_headers(encoded_headers)
+        payload = decode_payload(encoded_payload)
+        sig = decode_signature(encoded_signature)
 
         assert headers == headers_dict
         assert payload == payload_dict
         assert sig == signature
-
-    def test_decode_parts_empty_payload(self):
-        """Test decoding parts with empty payload."""
-        headers_dict = {"alg": "HS256"}
-        encoded_headers = urlsafe_b64encode(json.dumps(headers_dict).encode())
-        encoded_signature = urlsafe_b64encode(b"sig")
-
-        headers = decode_raw_headers(encoded_headers)
-        payload = {}  # Empty payload
-        sig = decode_raw_signature(encoded_signature)
-
-        assert headers == headers_dict
-        assert payload == {}
-        assert sig == b"sig"
-
-    def test_decode_parts_with_detached_payload(self):
-        """Test decoding parts with detached payload provided."""
-        headers_dict = {"alg": "HS256"}
-        payload_dict = {"sub": "user123"}
-        encoded_headers = urlsafe_b64encode(json.dumps(headers_dict).encode())
-        encoded_signature = urlsafe_b64encode(b"sig")
-
-        headers = decode_raw_headers(encoded_headers)
-        payload = payload_dict  # Use detached payload
-        sig = decode_raw_signature(encoded_signature)
-
-        assert headers == headers_dict
-        assert payload == payload_dict
-        assert sig == b"sig"
 
 
 # ============================================================================
@@ -419,28 +428,22 @@ class TestDecodeParts:
 
 
 class TestValidation:
-    def test_validate_headers_and_algorithm_valid(self):
+    def test_validate_headers_valid(self):
         """Test validating valid headers."""
         headers = {"alg": "HS256", "typ": "JWT"}
-        validate_headers_and_algorithm(
-            headers, Validation.DEFAULT, Alg.HS256.get_instance()
-        )
+        validate_headers(headers, JOSEHeader)
         # Should not raise
 
-    def test_validate_headers_and_algorithm_invalid(self):
+    def test_validate_headers_invalid(self):
         """Test validating invalid headers."""
         headers = {"alg": "HS256", "typ": 123}  # typ should be string
         with pytest.raises(HeadersValidationError):
-            validate_headers_and_algorithm(
-                headers, Validation.DEFAULT, Alg.HS256.get_instance()
-            )
+            validate_headers(headers, JOSEHeader)
 
     def test_validate_headers_disabled(self):
         """Test that validation can be disabled."""
         headers = {"alg": "HS256", "typ": 123}
-        validate_headers_and_algorithm(
-            headers, Validation.DISABLE, Alg.HS256.get_instance()
-        )
+        validate_headers(headers, None)
         # Should not raise error with validation disabled
 
     def test_check_algorithm_match_valid(self):
@@ -456,176 +459,7 @@ class TestValidation:
             check_algorithm_match(headers.alg, Alg.HS256.get_instance())
         assert "does not match" in str(exc.value)
 
-
-# ============================================================================
-# Signature Tests
-# ============================================================================
-
-
-class TestSignature:
-    def test_make_signing_input(self):
-        """Test creating signing input."""
-        header = b"header-part"
-        payload = b"payload-part"
-
-        signing_input = make_signing_input(header, payload)
-        assert signing_input == b"header-part.payload-part"
-
-    def test_verify_signature_valid(self, secret_key: str):
-        """Test verifying valid signature."""
-        key = OctKey.import_key(secret_key)
-        alg = Alg.HS256.get_instance()
-        signing_input = b"header.payload"
-
-        signature = alg.sign(signing_input, key)
-        verify_signature(signing_input, signature, key, alg)
         # Should not raise
-
-    def test_verify_signature_invalid(self, secret_key: str):
-        """Test verifying invalid signature."""
-        key = OctKey.import_key(secret_key)
-        alg = Alg.HS256.get_instance()
-        signing_input = b"header.payload"
-
-        wrong_signature = b"wrong-signature"
-        with pytest.raises(SignatureVerificationError):
-            verify_signature(signing_input, wrong_signature, key, alg)
-
-
-# ============================================================================
-# Key Preparation Tests
-# ============================================================================
-
-
-class TestKeyPreparation:
-    def test_prepare_signing_key_from_key_instance(self, secret_key: str):
-        """Test preparing signing key from Key instance."""
-        key = OctKey.import_key(secret_key)
-        alg = Alg.HS256.get_instance()
-
-        prepared = prepare_signing_key(key, alg)
-        assert prepared is key
-
-    def test_prepare_signing_key_from_bytes(self):
-        """Test preparing signing key from bytes."""
-        key_bytes = b"my-secret-key-which-is-long-enough"
-        alg = Alg.HS256.get_instance()
-
-        prepared = prepare_signing_key(key_bytes, alg)
-        assert isinstance(prepared, OctKey)
-
-    def test_prepare_signing_key_from_str(self):
-        """Test preparing signing key from string."""
-        key_str = "my-secret-key-which-is-long-enough"
-        alg = Alg.HS256.get_instance()
-
-        prepared = prepare_signing_key(key_str, alg)
-        assert isinstance(prepared, OctKey)
-
-    def test_prepare_verifying_key_from_key_instance(self, secret_key: str):
-        """Test preparing verifying key from Key instance."""
-        key = OctKey.import_key(secret_key)
-        alg = Alg.HS256.get_instance()
-
-        prepared = prepare_verifying_key(key, alg)
-        assert prepared is key
-
-    def test_prepare_verifying_key_from_bytes(self):
-        """Test preparing verifying key from bytes."""
-        key_bytes = b"my-secret-key-which-is-long-enough"
-        alg = Alg.HS256.get_instance()
-
-        prepared = prepare_verifying_key(key_bytes, alg)
-        assert isinstance(prepared, OctKey)
-
-
-# ============================================================================
-# Size Check Tests
-# ============================================================================
-
-
-class TestSizeCheck:
-    def test_check_compact_size_valid(self):
-        """Test size check with valid token."""
-        compact = b"a" * 1000  # 1KB token
-        check_compact_size(compact)
-        # Should not raise
-
-    def test_check_compact_size_exceeds_default(self):
-        """Test size check with token exceeding default limit."""
-        compact = b"a" * (16 * 1024 + 1)  # > 16KB
-        with pytest.raises(SizeExceededError) as exc:
-            check_compact_size(compact)
-        assert "exceeds maximum" in str(exc.value)
-
-    def test_default_limit(self):
-        assert get_max_token_bytes() == 16 * 1024
-
-    def test_check_compact_size_custom_limit(self):
-        """Test size check with custom limit."""
-        # Set custom limit
-        set_max_token_bytes(1024)  # 1KB
-
-        compact = b"a" * 2000  # 2KB
-        with pytest.raises(SizeExceededError):
-            check_compact_size(compact)
-
-        # Reset to default
-        set_max_token_bytes(16 * 1024)
-
-    def test_check_compact_size_with_string(self):
-        """Test size check accepts string input."""
-        compact = "a" * 1000
-        check_compact_size(compact)
-        # Should not raise
-
-
-# ============================================================================
-# JWSToken Model Tests
-# ============================================================================
-
-
-class TestJWSToken:
-    def test_jwstoken_default(self):
-        """Test JWSToken with default values."""
-        token = JWSToken()
-        assert token.headers == {}
-        assert token.payload == {}
-        assert token.signature == b""
-        assert token.encoded_headers == b""
-        assert token.encoded_payload == b""
-        assert token.encoded_signature == b""
-
-    def test_jwstoken_with_data(self):
-        """Test JWSToken with data."""
-        token = JWSToken(
-            headers={"alg": "HS256"},
-            payload={"sub": "user123"},
-            signature=b"sig",
-            encoded_headers=b"header",
-            encoded_payload=b"payload",
-            encoded_signature=b"signature",
-        )
-
-        assert token.headers["alg"] == "HS256"
-        assert token.payload["sub"] == "user123"
-        assert token.signature == b"sig"
-
-    def test_jwstoken_signing_input(self):
-        """Test JWSToken signing_input computed field."""
-        token = JWSToken(encoded_headers=b"header", encoded_payload=b"payload")
-
-        assert token.signing_input == b"header.payload"
-
-    def test_jwstoken_compact(self):
-        """Test JWSToken compact computed field."""
-        token = JWSToken(
-            encoded_headers=b"header",
-            encoded_payload=b"payload",
-            encoded_signature=b"signature",
-        )
-
-        assert token.compact == b"header.payload.signature"
 
 
 # ============================================================================

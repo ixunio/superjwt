@@ -8,15 +8,38 @@ These changes can ask for a change in your code:
 
 - Python 3.11, `cryptography` 48.0.1 and `pydantic` 2.11 are the oldest supported versions
 - A key that is too short is refused: an HMAC secret needs 32 bytes for `HS256`, 48 for `HS384` and 64 for `HS512`, and an RSA key 2048 bits. If you cannot replace it yet, import it with `allow_weak=True`
+- `Validation.Flags.DISABLE` is now `Validation.DISABLE`, and `None` no longer disables the validation
+- `ValidationConfig` has no `enabled` and no `forward_pydantic_model` option any more: use `Validation.DISABLE` or `model`
+- `headers_validation` takes a model that inherits from `JOSEHeader`, or a `Validation`, no longer a `ValidationConfig`
+- The time, the leeway and `allow_future_iat` are not fields named `internal__...` any more: use `ValidationConfig`, or `spoof_time()`, `set_leeway()` and `allow_future_iat()` on your claims. Overriding the `now` property has no effect on the checks
+- A model that would not check `'exp'`, `'nbf'` or `'iat'`, or that has two fields with the same name in a token, raises a `TypeError`: see [Custom Models](https://ixunio.github.io/superjwt/latest/user-guide/#custom-models)
+- An instance of a model is signed as it is, which is the text of `to_json()`. Its validators still check it, but what they change at that moment is not signed
 - The `private_key` and `public_key` of a key can only be read. Changing them had no effect on an asymmetric key
+- A detached payload is best given as the text that was received. A `dict` must have the names in the order that was signed
 - Import from `superjwt` and `superjwt.exceptions` only. The module `superjwt.shared` is gone, and the other ones are internal
+- The text of most errors has changed
 
 ### New (✨)
 
-- `Key` can be imported from `superjwt`
+- `decode()` is typed: a type checker knows that the claims are an instance of your model
+- `ClaimsValidationError` and `HeadersValidationError` have the details of each fault in `validation_errors`
+- `Key` and `Operation` can be imported from `superjwt`
 - Python 3.15 is supported
 
 ### Security (🔒)
+
+*Tokens*
+
+- A token could change how it was checked, with claims named `internal__now`, `internal__leeway` and `internal__allow_future_iat`
+- `ValidationConfig(leeway=0)`, without a model, accepted expired tokens
+- The claims of a detached payload were read from what was received, not from what was signed: whoever sent the payload could add some
+- An `alias_generator`, an alias or a computed field in a claims model could hide `'exp'`, and an expired token was accepted
+- A claim of the token could take the place of a field that the model reads under another name, in `to_dict()` and in a token encoded again
+- The model given in `headers_validation` was ignored for a token with the default headers
+- With an infinite leeway or `NaN`, or with an infinite date, no token ever expired
+- A date above 20 billion was read as milliseconds, so a token for the year 5138 was valid since 1973
+- The same token could be written in several ways, which defeats a list of revoked tokens: `=` is refused at the end of its parts
+- The signature is verified before anything is read from the payload
 
 *Keys*
 
@@ -24,15 +47,38 @@ These changes can ask for a change in your code:
 - A public key for which anyone can sign is refused: an RSA key with an exponent of 1, or an `Ed25519` or `Ed448` key of small order
 - `import_key()` ignored a public key that did not match the private key, with `derive_public_key=False`
 
+*Errors*
+
+- The text of an error, and its traceback, no longer show the values of the claims, which can be personal data, or a key
+
 ### Changes (♻️)
 
+- `ValidationConfig` refuses an option that it does not know, such as `audience=`, and a value of the wrong type
+- The `model` of a `ValidationConfig` is always used. `encode()` ignored it when the claims were an instance of another model
+- `to_json()` writes a field under its alias, as `encode()` does
+- `'nbf'` can be earlier than `'iat'` in a token that is decoded, as RFC 7519 allows
+- `with_expiration()` without a duration raises a `ValueError`, instead of making claims that are already expired
 - Every fault of a key raises an `InvalidKeyError`, and an argument of the wrong type a `TypeError`
 - `OctKey.generate()` refuses a size under 32 bytes, and `RSAKey.generate()` under 2048 bits, its new default
 - `import_key()` takes `derive_public_key` by its name only
+- `set_max_token_bytes()` refuses anything else than a positive number of bytes
 - `typing-extensions` is no longer a dependency
 
 ### Fixes (🐛)
 
+- Every malformed token raises an `InvalidTokenError`. Some raised a `UnicodeEncodeError`, a `RecursionError`, an `AttributeError` or a `TypeError`
+- Dates in a token must be numbers, not a text or `null`, and its JSON must be in UTF-8, without `NaN`, `Infinity` or lone surrogates
+- A header name that is repeated is refused, and so is `'crit'` when it is null, repeats a name or lists a standard header
+- A header listed in `'crit'` is accepted when your headers model declares it
+- `encode()` writes a field under its alias. The claim was lost when a token was decoded, then encoded again
+- `encode()` checks the dates as they are written. A model could sign a token that never expires, although its `'exp'` was accepted
+- A claim given by the name of its field, when the model reads its alias, is refused instead of being signed under the wrong name
+- `encode()` applied the serializers and the validators of an instance twice
+- `encode()` raises an `InvalidPayloadError` or an `InvalidHeadersError` for something that JSON does not have. `NaN` was written as `null`
+- A model with a computed field wrote it twice in the token
+- A headers model can have a field of a type that JSON does not have, such as a `UUID`
+- The time and the leeway given in `ValidationConfig` are also used for a claims model inside another one
+- A detached payload with text that is not ASCII could not be verified
 - A PEM key with spaces around it loads with every supported version of `cryptography`
 - `export_public_key_pem()` works on a key that only has its private part
 

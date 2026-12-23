@@ -1,5 +1,6 @@
-import json
-from typing import Any, cast
+"""Sign and verify the compact form of a token (JWS, RFC 7515), whatever its claims mean."""
+
+from typing import Any
 
 from pydantic import BaseModel, ValidationError, computed_field
 
@@ -14,12 +15,19 @@ from superjwt.exceptions import (
     SizeExceededError,
 )
 from superjwt.keys import Key
-from superjwt.utils import as_bytes, trim_str, urlsafe_b64decode, urlsafe_b64encode
+from superjwt.models import JOSEHeader, Operation, get_paths_read
+from superjwt.utils import (
+    describe_value,
+    parse_json_object,
+    urlsafe_b64decode,
+    urlsafe_b64encode,
+)
 from superjwt.validations import (
-    JOSEHeader,
-    Operation,
+    HeadersValidation,
     Validation,
-    ValidationConfig,
+    choose_headers_validation,
+    validate,
+    write_json,
 )
 
 
@@ -29,6 +37,10 @@ _max_token_bytes = 16 * 1024
 def set_max_token_bytes(max_bytes: int) -> None:
     """Set the maximum size of a token in bytes, for encode() and decode(). It is 16 KiB by
     default."""
+    if isinstance(max_bytes, bool) or not isinstance(max_bytes, int):
+        raise TypeError("Maximum size must be a number of bytes")
+    if max_bytes <= 0:
+        raise ValueError("Maximum size must be a positive number of bytes")
     global _max_token_bytes
     _max_token_bytes = max_bytes
 
@@ -38,254 +50,234 @@ def get_max_token_bytes() -> int:
     return _max_token_bytes
 
 
+class JWSToken(BaseModel):
+    """The parts of a token as inspect() reads them, without any verification."""
+
+    headers: dict[str, Any]
+    payload: dict[str, Any]
+    signature: bytes
+
+    encoded_headers: bytes
+    encoded_payload: bytes
+    encoded_signature: bytes
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def signing_input(self) -> bytes:
+        """What the signature covers."""
+        return b".".join((self.encoded_headers, self.encoded_payload))
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def compact(self) -> bytes:
+        """The whole token."""
+        return b".".join((self.signing_input, self.encoded_signature))
+
+
+####################################################################
+# sign
+
+
 def jws_encode(
     headers: JOSEHeader | dict[str, Any] | None,
     payload_json: str,
     key: Key | bytes | str,
-    jws_algorithm: BaseJWSAlgorithm[Key],
+    algorithm: BaseJWSAlgorithm[Key],
     *,
-    headers_validation: type[JOSEHeader]
-    | ValidationConfig
-    | Validation.Flags
-    | None = Validation.DEFAULT,
+    headers_validation: HeadersValidation = Validation.DEFAULT,
     detach_payload: bool = False,
 ) -> bytes:
-    key = prepare_signing_key(key, jws_algorithm)
-
-    segments = []
+    """Sign a payload, and get the token in its compact form."""
+    headers_model = choose_headers_validation(headers_validation, headers)
+    if not isinstance(key, Key):
+        key = algorithm.key_type.import_signing_key(key)
 
     if headers is None:
-        segments.append(jws_algorithm.default_encoded_headers)
+        encoded_headers = algorithm.default_encoded_headers
     else:
-        validation = Validation.get(headers, headers_validation, JOSEHeader, JOSEHeader)
-        try:
-            headers_pydantic, headers_dict, _ = validation.run(headers, dump_dict=True)
-        except ValidationError as e:
-            raise HeadersValidationError(validation_errors=e.errors()) from e
-        headers_pydantic = cast("JOSEHeader", headers_pydantic)
-        segments.append(
-            urlsafe_b64encode(
-                json.dumps(headers_dict, separators=(",", ":")).encode("utf-8")
-            )
-        )
-        # check algorithm match
-        if headers_pydantic.alg != jws_algorithm.name:
-            raise AlgorithmMismatchError(
-                f"Algorithm in headers "
-                f"'{trim_str(headers_pydantic.alg, 16)}' "
-                f"does not match the encoding algorithm '{jws_algorithm.name}'"
-            )
+        encoded_headers = encode_headers(headers, headers_model, algorithm)
+    encoded_payload = urlsafe_b64encode(payload_json.encode("utf-8"))
 
-    # add payload
-    segments.append(urlsafe_b64encode(payload_json.encode("utf-8")))
-
-    # add signature
-    segments.append(urlsafe_b64encode(jws_algorithm.sign(b".".join(segments), key)))
+    signature = algorithm.sign(encoded_headers + b"." + encoded_payload, key)
 
     if detach_payload:
-        segments[1] = b""
-
-    compact = b".".join(segments)
+        encoded_payload = b""
+    compact = b".".join((encoded_headers, encoded_payload, urlsafe_b64encode(signature)))
     check_compact_size(compact)
-
     return compact
+
+
+def encode_headers(
+    headers: JOSEHeader | dict[str, Any],
+    model: type[JOSEHeader] | None,
+    algorithm: BaseJWSAlgorithm[Key],
+) -> bytes:
+    """Validate the headers with a model, if there is one, and encode them."""
+    if not isinstance(headers, (JOSEHeader, dict)):
+        raise TypeError("Headers must be a JOSEHeader instance, dict, or None")
+
+    try:
+        headers_json = write_json(headers, model).encode("utf-8")
+        headers_written = parse_json_object(headers_json, unique_names=True)
+    except ValidationError as e:
+        raise HeadersValidationError(validation_errors=e.errors()) from None
+    except ValueError as e:
+        raise InvalidHeadersError("Headers cannot be written as JSON") from e
+    check_raw_headers(headers_written, model, algorithm)
+    return urlsafe_b64encode(headers_json)
+
+
+####################################################################
+# verify
 
 
 def jws_decode(
     compact: bytes | str,
     key: Key | bytes | str,
-    jws_algorithm: BaseJWSAlgorithm[Key],
+    algorithm: BaseJWSAlgorithm[Key],
     *,
-    headers_validation: type[JOSEHeader]
-    | ValidationConfig
-    | Validation.Flags
-    | None = Validation.DEFAULT,
-    with_detached_payload: dict[str, Any] | None = None,
+    headers_validation: HeadersValidation = Validation.DEFAULT,
+    with_detached_payload: bytes | None = None,
 ) -> dict[str, Any]:
-    check_compact_size(compact)
+    """Verify a token, and get its payload.
 
-    key = prepare_verifying_key(key, jws_algorithm)
+    Nothing is read from the payload before the signature is verified, and what is read is
+    what was signed, also for a detached payload.
+    """
+    headers_model = choose_headers_validation(headers_validation)
+    if not isinstance(key, Key):
+        key = algorithm.key_type.import_verifying_key(key)
 
-    # decode JWT token parts
-    compact = as_bytes(compact)
-    encoded_headers, encoded_payload, encoded_signature = extract_parts(
-        compact, with_detached_payload
-    )
-
-    # attempt to find algorithm from encoded headers
-    find_alg = ALGORITHM_NAME_BY_ENCODED_HEADERS.get(encoded_headers)
-    if find_alg is not None:
-        if find_alg != jws_algorithm.name:
-            raise AlgorithmMismatchError(
-                f"JWS algorithm '{trim_str(find_alg, 16)}' "
-                f"does not match expected '{jws_algorithm.name}'"
+    encoded_headers, encoded_payload, encoded_signature = split_compact(compact)
+    if with_detached_payload is not None:
+        if encoded_payload != b"":
+            raise InvalidTokenError(
+                "Token already has a payload, so it cannot be used with a detached one"
             )
+        encoded_payload = urlsafe_b64encode(with_detached_payload)
+    if encoded_payload == b"":
+        raise InvalidPayloadError(
+            "Token has no payload. If it was sent separately, give it as detached payload"
+        )
 
-    # run full header decoding and validation
+    # the default headers of an algorithm are valid by construction, so they only need their
+    # algorithm checked, unless the caller has given a model that can ask for more
+    default_name = ALGORITHM_NAME_BY_ENCODED_HEADERS.get(encoded_headers)
+    if default_name is not None and headers_model in (None, JOSEHeader):
+        check_algorithm_match(default_name, algorithm)
     else:
-        headers = decode_raw_headers(encoded_headers)
-        validate_headers_and_algorithm(headers, headers_validation, jws_algorithm)
+        headers = decode_headers(encoded_headers)
+        validate_headers(headers, headers_model)
+        check_raw_headers(headers, headers_model, algorithm)
 
-    # decode payload
-    payload = decode_raw_payload(encoded_payload, with_detached_payload)
+    signature = decode_signature(encoded_signature)
+    if not algorithm.verify(encoded_headers + b"." + encoded_payload, signature, key):
+        raise SignatureVerificationError()
 
-    # decode signature
-    signature = decode_raw_signature(encoded_signature)
-
-    # verify signature
-    signing_input = make_signing_input(encoded_headers, encoded_payload)
-    verify_signature(signing_input, signature, key, jws_algorithm)
-
-    return payload
+    return decode_payload(encoded_payload)
 
 
 def check_compact_size(compact: bytes | str) -> None:
     if len(compact) > _max_token_bytes:
         raise SizeExceededError(
-            f"Token size ({len(compact)} bytes) "
-            f"exceeds maximum of {_max_token_bytes} bytes"
+            f"Token size ({len(compact)} bytes) exceeds maximum of "
+            f"{_max_token_bytes} bytes"
         )
 
 
-def extract_parts(
-    compact: bytes, with_detached_payload: dict[str, Any] | None = None
-) -> tuple[bytes, bytes, bytes]:
-    try:
-        signing_input, encoded_signature = compact.rsplit(b".", 1)
-        encoded_header, encoded_payload = signing_input.split(b".")
-    except ValueError as e:
-        raise InvalidTokenError(
-            "Token must have exactly 3 parts separated by dots"
-        ) from e
-
-    if with_detached_payload is not None:
-        if encoded_payload != b"":
-            raise InvalidTokenError("Detached payload conflict")
-        encoded_payload = urlsafe_b64encode(
-            json.dumps(with_detached_payload, separators=(",", ":")).encode("utf-8")
-        )
-
-    return encoded_header, encoded_payload, encoded_signature
+def split_compact(compact: bytes | str) -> tuple[bytes, bytes, bytes]:
+    """Get the headers, the payload and the signature of a token, still encoded."""
+    if not isinstance(compact, (bytes, str)):
+        raise TypeError(f"Token must be bytes or str, not {type(compact).__name__}")
+    check_compact_size(compact)
+    if isinstance(compact, str):
+        try:
+            compact = compact.encode("ascii")
+        except UnicodeEncodeError:
+            # not chained: the original error holds the whole token
+            raise InvalidTokenError("Token must only contain ASCII characters") from None
+    segments = compact.split(b".", 3)
+    if len(segments) != 3:
+        raise InvalidTokenError("Token must have exactly 3 parts separated by dots")
+    encoded_headers, encoded_payload, encoded_signature = segments
+    return encoded_headers, encoded_payload, encoded_signature
 
 
-def _decode_dict_part(data: bytes, name: str, exc: type[Exception]) -> dict[str, Any]:
-    try:
-        decoded = json.loads(data)
-        if not isinstance(decoded, dict):
-            raise exc(f"{name} data does not result in a mapping")
-        return decoded
-    except ValueError as e:
-        raise exc(f"{name} segment is not a valid JSON") from e
-
-
-def decode_raw_headers(encoded_headers: bytes) -> dict[str, Any]:
-    try:
-        decoded = urlsafe_b64decode(encoded_headers)
-    except ValueError as e:
-        raise InvalidHeadersError("Headers are not encoded as a valid Base64url") from e
-    decoded_dict = _decode_dict_part(decoded, "headers", InvalidHeadersError)
-    return decoded_dict
-
-
-def decode_raw_payload(
-    encoded_payload: bytes, with_detached_payload: dict[str, Any] | None = None
+def _decode_object(
+    segment: bytes,
+    subject: str,
+    error: type[InvalidTokenError],
+    unique_names: bool = False,
 ) -> dict[str, Any]:
-    if bool(with_detached_payload):
-        return with_detached_payload
-    if encoded_payload == b"":
-        return {}
-
     try:
-        decoded = urlsafe_b64decode(encoded_payload)
+        text = urlsafe_b64decode(segment)
     except ValueError as e:
-        raise InvalidPayloadError("Payload is not encoded as a valid Base64url") from e
-    decoded_dict = _decode_dict_part(decoded, "payload", InvalidPayloadError)
-    return decoded_dict
+        raise error(f"{subject} not valid Base64url") from e
+    try:
+        return parse_json_object(text, unique_names)
+    except TypeError as e:
+        raise error(f"{subject} not a JSON object") from e
+    except ValueError as e:
+        raise error(f"{subject} not valid JSON") from e
 
 
-def decode_raw_signature(encoded_signature: bytes) -> bytes:
+def decode_headers(encoded_headers: bytes) -> dict[str, Any]:
+    # header names must be unique (RFC 7515, section 4)
+    return _decode_object(
+        encoded_headers, "Headers are", InvalidHeadersError, unique_names=True
+    )
+
+
+def decode_payload(encoded_payload: bytes) -> dict[str, Any]:
+    return _decode_object(encoded_payload, "Payload is", InvalidPayloadError)
+
+
+def decode_signature(encoded_signature: bytes) -> bytes:
     try:
         return urlsafe_b64decode(encoded_signature)
     except ValueError as e:
-        raise InvalidTokenError("Signature is not encoded as a valid Base64url") from e
+        raise InvalidTokenError("Signature is not valid Base64url") from e
 
 
-def validate_headers_and_algorithm(
-    headers: dict[str, Any],
-    headers_validation: type[JOSEHeader] | ValidationConfig | Validation.Flags | None,
-    jws_algorithm: BaseJWSAlgorithm[Key],
-) -> None:
-    validation = Validation.get(headers, headers_validation, JOSEHeader, JOSEHeader)
+def validate_headers(headers: dict[str, Any], model: type[JOSEHeader] | None) -> None:
+    """Validate the headers of a token with a model, if there is one."""
+    if model is None:
+        return
     try:
-        headers_pydantic, _, _ = validation.run(headers, operation=Operation.DECODE)
-        headers_pydantic = cast("JOSEHeader", headers_pydantic)
+        validate(headers, model, Operation.DECODE)
     except ValidationError as e:
-        raise HeadersValidationError(validation_errors=e.errors()) from e
-
-    check_algorithm_match(headers_pydantic.alg, jws_algorithm)
+        raise HeadersValidationError(validation_errors=e.errors()) from None
 
 
-def check_algorithm_match(
-    value: str,
-    jws_algorithm: BaseJWSAlgorithm[Key],
+def check_raw_headers(
+    headers: dict[str, Any],
+    model: type[JOSEHeader] | None,
+    algorithm: BaseJWSAlgorithm[Key],
 ) -> None:
-    if value != jws_algorithm.name:
+    """Check the headers as they are in the token, not as a model has read or changed them."""
+    check_algorithm_match(headers.get("alg"), algorithm)
+    if model is not None and "crit" in headers:
+        critical = headers["crit"]
+        if not isinstance(critical, list):
+            raise HeadersValidationError("'crit' header must be a list")
+        ignored = set()  # a model reads only one of the names that a field can have
+        for paths in get_paths_read(model).values():
+            present = [path[0] for path in paths if path[0] in headers]
+            ignored.update(present[1:])
+        for name in critical:
+            if not isinstance(name, str) or headers.get(name) is None:
+                raise HeadersValidationError(
+                    f"'crit' header lists {describe_value(name)}, which is missing"
+                )
+            if name in ignored:
+                raise HeadersValidationError(
+                    f"'crit' header lists {describe_value(name)}, which is not read"
+                )
+
+
+def check_algorithm_match(value: object, algorithm: BaseJWSAlgorithm[Key]) -> None:
+    if value != algorithm.name:
         raise AlgorithmMismatchError(
-            f"JWS algorithm '{trim_str(value, 16)}' "
-            f"does not match expected '{jws_algorithm.name}'"
-        )
-
-
-def make_signing_input(encoded_headers: bytes, encoded_payload: bytes) -> bytes:
-    return b".".join((encoded_headers, encoded_payload))
-
-
-def verify_signature(
-    signing_input: bytes, signature: bytes, key: Key, jws_algorithm: BaseJWSAlgorithm[Key]
-) -> None:
-    if not jws_algorithm.verify(
-        signing_input,
-        signature,
-        key,
-    ):
-        raise SignatureVerificationError()
-
-
-def prepare_signing_key(key: Key | bytes | str, algorithm: BaseJWSAlgorithm[Key]) -> Key:
-    if not isinstance(key, Key):
-        key = algorithm.key_type.import_signing_key(key)
-    return key
-
-
-def prepare_verifying_key(
-    key: Key | bytes | str, algorithm: BaseJWSAlgorithm[Key]
-) -> Key:
-    if not isinstance(key, Key):
-        key = algorithm.key_type.import_verifying_key(key)
-    return key
-
-
-class JWSToken(BaseModel):
-    headers: dict[str, Any] = {}
-    payload: dict[str, Any] = {}
-    signature: bytes = b""
-
-    encoded_headers: bytes = b""
-    encoded_payload: bytes = b""
-    encoded_signature: bytes = b""
-
-    @computed_field
-    @property
-    def signing_input(self) -> bytes:
-        return b".".join((self.encoded_headers, self.encoded_payload))
-
-    @computed_field
-    @property
-    def compact(self) -> bytes:
-        return b".".join(
-            (
-                self.encoded_headers,
-                self.encoded_payload,
-                self.encoded_signature,
-            )
+            f"JWS algorithm {describe_value(value)} does not match "
+            f"expected '{algorithm.name}'"
         )

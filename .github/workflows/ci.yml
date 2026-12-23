@@ -35,6 +35,15 @@ jobs:
       - name: Run ruff lint
         run: ruff check .
 
+      - name: Install the package
+        run: pip install -e . --group test
+
+      - name: Run mypy
+        run: mypy
+
+      - name: Run pyright
+        run: pyright
+
   test:
     name: Test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest

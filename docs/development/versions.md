@@ -11,6 +11,12 @@ However, we are committed to minimizing disruption:
 - **Patch versions** (e.g., `0.8.0` -> `0.8.1`) contain only bug fixes and are safe to upgrade.
 - **Minor versions** (e.g., `0.8.x` -> `0.9.x`) may contain new features or breaking changes.<br>We will document these clearly in the [Changelog](changelog.md).
 
+## Public API
+
+What the `superjwt` module and the `superjwt.exceptions` module export is public. The other modules (`superjwt.keys`, `superjwt.utils`...) are internal and can change in any release: import `RSAKey` from `superjwt`, not from `superjwt.keys`.
+
+The text of an error is not part of the API either. Use its class, or the attribute `validation_errors`.
+
 ## Pinning Strategy
 
 To ensure stability in your application, we strongly recommend pinning your dependency on SuperJWT. This prevents unexpected breaking changes from affecting your deployments.

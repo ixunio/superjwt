@@ -26,6 +26,7 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
     "Topic :: Internet :: WWW/HTTP",
     "Topic :: Security",
+    "Typing :: Typed",
 ]
 keywords = [
     "jwt",
@@ -60,6 +61,8 @@ docs = [
     "mike",
 ]
 lint = [
+    "mypy",
+    "pyright",
     "ruff",
 ]
 test = [
@@ -69,6 +72,9 @@ test = [
 
 [tool.setuptools.packages.find]
 include = ["superjwt"]
+
+[tool.setuptools.package-data]
+superjwt = ["py.typed"]
 
 [tool.setuptools.dynamic]
 version = {attr = "superjwt._version.__version__"}
@@ -122,8 +128,14 @@ split-on-trailing-comma = true
 lines-after-imports = 2
 
 [tool.mypy]
+files = ["superjwt", "tests/test_typing.py"]
+strict = true
 plugins = ["pydantic.mypy"]
 
+[tool.pyright]
+include = ["superjwt", "tests/test_typing.py"]
+
 [tool.pytest.ini_options]
-addopts = "-p no:warnings --cov=superjwt/ --cov-report=term-missing"
+addopts = "--cov=superjwt/ --cov-report=term-missing"
 testpaths = ["tests"]
+filterwarnings = ["error"]

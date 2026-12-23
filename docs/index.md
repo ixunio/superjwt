@@ -81,7 +81,7 @@ pip install superjwt
 
 ### 🩵 Modern Codebase
 
-- SuperJWT is written for Python 3.11+ with full type hints support in your IDE. Every function, method, and Pydantic model has autocompletion.
+- SuperJWT is written for Python 3.11+ and fully typed: `decode()` returns an instance of your own model, and your IDE knows its claims.
 - Clean, modular, and lightweight codebase: thanks to Pydantic and the `cryptography` library, SuperJWT is a compact library, well-structured, and easy to read.
 
 ### 🤖 Heavily Tested
