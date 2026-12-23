@@ -626,7 +626,7 @@ Properties:
 - **Token Time Validity**<br>
     Raises `TokenExpiredError` if the token has expired (given `'exp'` claim timestamp) or `TokenNotYetValidError` if it is not yet valid (given `'nbf'` claim timestamp during decoding only).
 - **Time Leeway**<br>
-    Allows leeway (default: 5 seconds) to account for clock skew. Can be configured in a [Validation Config](#validation-config).
+    Allows leeway (default: 5 seconds) to account for clock skew. Can be configured in a [Validation Config](#validation-config), or with the methods `.set_leeway()` and `.allow_future_iat()` of the claims that you encode.
 - **Time Claim Methods**<br>
     Shortcut methods like `.with_issued_at()` and `.with_expiration()`.
 

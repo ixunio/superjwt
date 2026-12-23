@@ -367,6 +367,33 @@ openssl pkey -pubout -in private_key_ed448.pem -out public_key_ed448.pem
 
 ///
 
+### Load and Write Keys 📂
+
+`encode()` and `decode()` take a key as its text, but then they read and check it each time. Load it once, when your application starts: with an RSA private key, a token is signed about 50 times faster.
+
+```python
+from superjwt import Alg, RSAKey, decode, encode
+
+pem = RSAKey.generate().export_private_key_pem()  # yours comes from a file or a secret
+
+signing_key = RSAKey.import_signing_key(pem)
+compact = encode({"sub": "user"}, signing_key, Alg.RS256)
+
+# for the application that verifies the tokens, which must not have the private key
+public_pem = signing_key.export_public_key_pem()
+
+verifying_key = RSAKey.import_verifying_key(public_pem)
+claims = decode(compact, verifying_key, Alg.RS256)
+```
+
+`RSAKey`, `ECKey` and `OKPKey` have the same methods:
+
+- `import_signing_key()` loads a private key, and `import_verifying_key()` a public one. An `OctKey`, which is an HMAC secret, has both too, and they do the same.
+- `export_private_key_pem()` and `export_public_key_pem()` write a key in PEM format.
+- `get_public_key()` makes a key that can only verify, and `has_private_part` says whether a key can sign.
+
+`usable_algorithms` lists the algorithms that a key can be used with.
+
 ---
 
 ## JSON Web Keys (JWK)
@@ -452,7 +479,6 @@ class GoogleClaims(JWTClaims):
 
 with urlopen("https://www.googleapis.com/oauth2/v3/certs", timeout=5) as response:
     keys = KeySet.from_jwks(response.read(), algorithms=[Alg.RS256])
-
 
 
 def read_google_token(compact: str) -> GoogleClaims:

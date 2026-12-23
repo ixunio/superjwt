@@ -24,6 +24,7 @@ These changes can ask for a change in your code:
 - Several keys, for key rotation or for the keys that an identity provider publishes (JWKS): `KeySet` and `decode_with_key_set()`, which raises an `UnknownKeyError` for a key that is not in the set ([#98])
 - Keys in JSON (JWK): `import_jwk()`, `export_jwk()` and `jwk_thumbprint()` ([#98])
 - A key can have a name, `key.kid`, which `encode()` writes in the headers, and be limited to one algorithm with `key.alg`, or to signing or verifying with `key.key_ops`
+- `get_public_key()` makes a key that can only verify, and `has_private_part` and `usable_algorithms` say what a key can do
 - `decode()` is typed: a type checker knows that the claims are an instance of your model
 - `ClaimsValidationError` and `HeadersValidationError` have the details of each fault in `validation_errors`
 - `Key` and `Operation` can be imported from `superjwt`
