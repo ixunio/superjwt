@@ -29,20 +29,19 @@ _FUNCTION_ERROR_RE = re.compile(r"(Error calling function `[^`]*`).*", re.DOTALL
 ModelT = TypeVar("ModelT", bound=JWTBaseModel)
 
 
-def construct_unvalidated(
-    model: type[JWTBaseModel], data: dict[str, Any]
-) -> JWTBaseModel:
-    """Make an instance from data that is not validated, whatever its names are.
+def construct_unvalidated(data: dict[str, Any]) -> JWTBaseModel:
+    """Make an instance of JWTBaseModel from data that is not validated, whatever its names
+    are.
 
     model_construct(**data) fails when a claim has the name of one of its arguments, and it
     would set a private attribute from a claim that has its name.
     """
     reserved = {name for name in data if name == "cls" or name.startswith("_")}
-    instance = model.model_construct(
+    instance = JWTBaseModel.model_construct(
         **{name: value for name, value in data.items() if name not in reserved}
     )
-    if instance.__pydantic_extra__ is not None:
-        instance.__pydantic_extra__.update({name: data[name] for name in reserved})
+    assert instance.__pydantic_extra__ is not None  # the model accepts any name
+    instance.__pydantic_extra__.update({name: data[name] for name in reserved})
     return instance
 
 

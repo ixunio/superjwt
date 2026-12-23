@@ -60,7 +60,7 @@ This library decides who can enter somewhere, so:
 - Nothing is ignored in silence. What cannot be checked is refused, with an error that says what to change.
 - The text of an error never contains a key, or the value of a claim.
 - A malformed token raises an `InvalidTokenError`, whatever it contains.
-- A fix comes with a test that fails without it.
+- A fix comes with a test that fails without it, and the tests run every line of the package.
 
 ## Pull Requests
 

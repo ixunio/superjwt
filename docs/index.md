@@ -34,7 +34,7 @@ With powerful Pydantic validation features.
 
 <div align="center">
 <a href="https://github.com/ixunio/superjwt/actions?query=event%3Apush+workflow%3ACI+branch%3Amain++"><img alt="GitHub Actions workflow status on main branch" src="https://img.shields.io/github/actions/workflow/status/ixunio/superjwt/ci.yml?branch=main&logo=github-actions&logoColor=white&label=CI"></a>
-<a href="https://codecov.io/github/ixunio/superjwt"><img src="https://codecov.io/github/ixunio/superjwt/graph/badge.svg?token=RF0O8W5LKG"/></a>
+<a href="https://github.com/ixunio/superjwt/actions/workflows/ci.yml?query=branch%3Amain"><img alt="Coverage: 100%" src="https://raw.githubusercontent.com/ixunio/superjwt/main/docs/assets/coverage.svg"></a>
 </div>
 <div align="center">
 <a href="https://pypi.org/project/superjwt/#history"><img alt="PyPI - Version" src="https://img.shields.io/pypi/v/superjwt?color=blue"></a>

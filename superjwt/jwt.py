@@ -189,7 +189,7 @@ def decode(
     )
 
     if model is None:
-        return construct_unvalidated(JWTBaseModel, claims)
+        return construct_unvalidated(claims)
     if issubclass(model, JWTClaims):
         # a model cannot tell null from a missing claim, but this one should be a date
         for name in JWTClaims._checked_names:
