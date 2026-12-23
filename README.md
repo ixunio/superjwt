@@ -28,12 +28,13 @@ With powerful Pydantic validation features.
 
 ## Overview & Installation
 
-SuperJWT is a minimalist JWT library for Python 3.11+ that combines the simplicity of JWT encoding/decoding with the power of [Pydantic](https://docs.pydantic.dev/latest/) validation. It signs and verifies tokens (JWS) with HMAC and asymmetric algorithms (RSA, ECDSA, EdDSA), checks their dates, and supports detached payloads, integer or float timestamps, and another current time for your tests.
+SuperJWT is a minimalist JWT library for Python 3.11+ that combines the simplicity of JWT encoding/decoding with the power of [Pydantic](https://docs.pydantic.dev/latest/) validation. It signs and verifies tokens (JWS) with HMAC and asymmetric algorithms (RSA, ECDSA, EdDSA), checks their dates, reads and publishes keys (JWK and JWKS), and supports detached payloads, integer or float timestamps, and another current time for your tests.
 
 **Key Features:**
 
 - 🔐 **Secure by default** - You always give the algorithm, weak keys are refused, and nothing is read from the claims before the signature is verified.
 - 🪶 **Minimalist** - Clean, modern code with two dependencies: Pydantic and `cryptography`.
+- 🔑 **Key rotation** - Several keys chosen by their `kid`, and JWKS support.
 - ✔️ **Claims validation** - Say what a token must contain with a Pydantic model.
 - 🏷️ **Fully typed** - `decode()` returns an instance of your own model, so your IDE knows its claims.
 
@@ -131,21 +132,28 @@ except InvalidTokenError as e:
 
 By default, the issuer and the audience of a token are not checked, because only you know which ones you expect.
 
-### Asymmetric Keys 🔑
+### Asymmetric Keys and Key Rotation 🔑
 
-Sign with a private key, and give the public key to whoever verifies your tokens:
+Sign with a private key, and give the public key to whoever verifies your tokens. With a set of keys, each token names its key, so you can replace a key without refusing the tokens that are still valid:
 
 ```python
-from superjwt import Alg, OKPKey, decode, encode
+from superjwt import Alg, KeySet, OKPKey, decode_with_key_set, encode
 
-key = OKPKey.generate("Ed25519")
-compact = encode({"sub": "John Doe"}, key, Alg.Ed25519)
+old_key, new_key = OKPKey.generate("Ed25519"), OKPKey.generate("Ed25519")
+old_key.kid, new_key.kid = "2026-11", "2026-12"
+
+compact = encode({"sub": "John Doe"}, new_key, Alg.Ed25519)
+
+# the document to publish: the public keys, in the standard format (JWKS)
+published = KeySet([new_key, old_key]).to_jwks()
 
 # in the application that verifies the tokens
-public_key = OKPKey.import_public_key(key.public_key)
-print(decode(compact, public_key, Alg.Ed25519).sub)
+keys = KeySet.from_jwks(published, algorithms=[Alg.Ed25519])
+print(decode_with_key_set(compact, keys).sub)
 #> John Doe
 ```
+
+This also reads the keys that an identity provider publishes.
 
 ### Token Inspection 🔎
 

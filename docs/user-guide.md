@@ -11,7 +11,7 @@ The function `encode()` produces a compact (three-part) signed JWT/JWS.
 | `headers` | `JOSEHeader` \| `dict` \| `None` | *(optional)* Custom JOSE headers. |
 | `detach_payload` | `bool` | *(optional)* If `True`, produces a detached payload JWT. |
 | `validation` | `type[JWTBaseModel]`<br> &nbsp;&nbsp;\| `ValidationConfig`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for claims. By default, a Pydantic instance is validated against its own model and a `dict` against `JWTClaims`. |
-| `headers_validation` | `type[JOSEHeader]`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. By default, a Pydantic instance is validated against its own model and a `dict` against `JOSEHeader`. Not used when `headers` is not given: the default headers are written. |
+| `headers_validation` | `type[JOSEHeader]`<br> &nbsp;&nbsp;\| `Validation` | *(optional)* Validation settings for headers. By default, a Pydantic instance is validated against its own model and a `dict` against `JOSEHeader`. Not used when `headers` is not given and the key has no `kid`: the default headers are written. |
 ///
 
 ### Examples

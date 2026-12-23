@@ -24,13 +24,13 @@ To ensure stability in your application, we strongly recommend pinning your depe
 If you are using a `pyproject.toml` or `requirements.txt` file, `uv`, `poetry`, or `pip`, you should restrict the version range to the current minor version.
 
 **Example:**
-If you start using SuperJWT at version `0.8.0`, pin it like this:
+If you start using SuperJWT at version `0.9.0`, pin it like this:
 
 ```txt
-superjwt>=0.8.0,<0.9.0
+superjwt>=0.9.0,<0.10.0
 ```
 
-This configuration allows you to automatically receive bug fixes (e.g., `0.8.1`, `0.8.2`) but prevents upgrading to `0.9.0`, which might require code changes on your end.
+This configuration allows you to automatically receive bug fixes (e.g., `0.9.1`, `0.9.2`) but prevents upgrading to `0.10.0`, which might require code changes on your end.
 
 ## How to Upgrade
 

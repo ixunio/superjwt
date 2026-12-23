@@ -16,6 +16,7 @@ from superjwt import (
     ValidationConfig,
     decode,
     encode,
+    export_jwk,
 )
 from superjwt.exceptions import SuperJWTError
 from superjwt.key_formats import is_pem_format
@@ -37,13 +38,7 @@ def public(encoding: str, layout: str) -> bytes:
     )
 
 
-def as_jwk(key: RSAKey) -> dict[str, str]:
-    numbers = key._get_public_key_obj().public_numbers()
-    modulus = numbers.n.to_bytes(numbers.n.bit_length() // 8, "big")
-    return {"kty": "RSA", "e": "AQAB", "n": urlsafe_b64encode(modulus).decode()}
-
-
-JWK = json.dumps(as_jwk(RSA)).encode()
+JWK = json.dumps(export_jwk(RSA)).encode()
 
 
 @pytest.mark.parametrize(
@@ -122,7 +117,7 @@ def test_empty_or_short_secret(secret):
 def test_key_carried_by_the_token():
     """CVE-2018-0114."""
     attacker = RSAKey.generate(2048)
-    headers = {"alg": "RS256", "jwk": as_jwk(attacker)}
+    headers = {"alg": "RS256", "jwk": export_jwk(attacker)}
     token = encode({"sub": "admin"}, attacker, Alg.RS256, headers=headers)
     with pytest.raises(SuperJWTError):
         decode(token, RSA, Alg.RS256)

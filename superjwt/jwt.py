@@ -13,9 +13,11 @@ from superjwt.jws import (
     decode_signature,
     jws_decode,
     jws_encode,
+    read_key_id,
     split_compact,
 )
 from superjwt.keys import Key
+from superjwt.keyset import KeySet
 from superjwt.models import JOSEHeader, JWTBaseModel, JWTClaims, Operation
 from superjwt.utils import as_bytes
 from superjwt.validations import (
@@ -51,7 +53,8 @@ def encode(
         key: The key that signs: the secret of an HMAC algorithm, or a private key. As a Key,
             or as its content.
         algorithm: The algorithm to sign with.
-        headers: The headers of the token. By default, only 'alg' and 'typ'.
+        headers: The headers of the token. By default, only 'alg' and 'typ'. The 'kid' of the
+            key is added, if it has one.
         validation: How to validate the claims before signing: with a model, with the options
             of a ValidationConfig, or with Validation.DEFAULT, which is the model of the
             claims, or JWTClaims for a dict. Validation.DISABLE does not validate them.
@@ -196,6 +199,80 @@ def decode(
         return validate(claims, model, Operation.DECODE, time_settings)
     except ValidationError as e:
         raise ClaimsValidationError(validation_errors=e.errors()) from None
+
+
+# for type checkers: the claims are an instance of the model that validates them
+@overload
+def decode_with_key_set(
+    compact: bytes | str,
+    keys: KeySet,
+    *,
+    validation: Literal[Validation.DEFAULT] = ...,
+    headers_validation: HeadersValidation = ...,
+    with_detached_payload: DetachedPayload | None = ...,
+) -> JWTClaims: ...
+
+
+@overload
+def decode_with_key_set(
+    compact: bytes | str,
+    keys: KeySet,
+    *,
+    validation: type[ModelT] | ValidationConfig[ModelT],
+    headers_validation: HeadersValidation = ...,
+    with_detached_payload: DetachedPayload | None = ...,
+) -> ModelT: ...
+
+
+@overload
+def decode_with_key_set(
+    compact: bytes | str,
+    keys: KeySet,
+    *,
+    validation: ClaimsValidation,
+    headers_validation: HeadersValidation = ...,
+    with_detached_payload: DetachedPayload | None = ...,
+) -> JWTBaseModel: ...
+
+
+def decode_with_key_set(
+    compact: bytes | str,
+    keys: KeySet,
+    *,
+    validation: ClaimsValidation = Validation.DEFAULT,
+    headers_validation: HeadersValidation = Validation.DEFAULT,
+    with_detached_payload: DetachedPayload | None = None,
+) -> JWTBaseModel:
+    """Decode a token with the key of a set that its 'kid' header names.
+
+    The token only names the key. The algorithm is the one of the key, and a key or an
+    address of keys written in the token (the 'jwk', 'jku', 'x5c' and 'x5u' headers) is
+    never used.
+
+    Args:
+        compact: The token, in its compact form.
+        keys: The keys that you trust for this token.
+        validation: See decode().
+        headers_validation: See decode().
+        with_detached_payload: See decode().
+
+    Returns:
+        The claims, in an instance of the model that has validated them.
+
+    Raises:
+        UnknownKeyError: The key is not in the set. With keys that someone else publishes,
+            this is when to read them again, but not too often: anyone can write any 'kid'.
+            It is an InvalidTokenError, as the other errors of decode().
+    """
+    key, algorithm = keys.find(read_key_id(compact))
+    return decode(
+        compact,
+        key,
+        algorithm,
+        validation=validation,
+        headers_validation=headers_validation,
+        with_detached_payload=with_detached_payload,
+    )
 
 
 def detached_payload_as_bytes(payload: DetachedPayload) -> bytes:

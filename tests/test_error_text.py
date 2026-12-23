@@ -11,9 +11,11 @@ from superjwt import (
     Alg,
     JOSEHeader,
     JWTClaims,
+    KeySet,
     Validation,
     decode,
     encode,
+    import_jwk,
 )
 from superjwt.exceptions import (
     ClaimsValidationError,
@@ -22,6 +24,7 @@ from superjwt.exceptions import (
     InvalidPayloadError,
     SuperJWTError,
     TokenExpiredError,
+    UnknownKeyError,
 )
 
 from .tokens import SECRET_KEY, forge
@@ -119,6 +122,17 @@ def test_models_do_not_show_values_either():
         assert EMAIL not in str(exc.value)
 
 
+def test_document_of_keys_is_not_kept_in_the_error():
+    """The text can be a private key, given by mistake."""
+    cut = '{"kty":"oct","k":"' + EMAIL
+    for text in (cut, f"[{EMAIL!r}]", b"\xff" + EMAIL.encode()):
+        for read in (import_jwk, lambda text: KeySet.from_jwks(text, [Alg.RS256])):
+            with pytest.raises(InvalidKeyError, match="not a valid JSON object") as exc:
+                read(text)
+            assert exc.value.__cause__ is None
+            assert exc.value.__context__ is None
+
+
 def test_errors_can_be_copied():
     """A framework can send an error from one process to another."""
     details = [{"type": "missing", "loc": ("sub",), "msg": "Field required"}]
@@ -128,10 +142,12 @@ def test_errors_can_be_copied():
         TokenExpiredError(),
         ClaimsValidationError(validation_errors=details),
         HeadersValidationError("message", validation_errors=details),
+        UnknownKeyError("a"),
+        UnknownKeyError(),
     ):
         for other in (pickle.loads(pickle.dumps(error)), copy.deepcopy(error)):
             assert type(other) is type(error)
             assert str(other) == str(error) != ""
             assert other.error == error.error
-            errors = getattr(error, "validation_errors", None)
-            assert getattr(other, "validation_errors", None) == errors
+            for name in ("validation_errors", "kid"):
+                assert getattr(other, name, "none") == getattr(error, name, "none")

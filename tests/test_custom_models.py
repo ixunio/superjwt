@@ -3,6 +3,7 @@ claim is lost."""
 
 import json
 import math
+import pickle
 import warnings
 from datetime import UTC, datetime, timedelta
 from enum import Enum
@@ -53,6 +54,7 @@ from superjwt.exceptions import (
     InvalidPayloadError,
     TokenExpiredError,
     TokenNotYetValidError,
+    UnknownKeyError,
 )
 from superjwt.models import get_paths_read
 from superjwt.utils import urlsafe_b64decode
@@ -671,6 +673,13 @@ def test_text_that_utf8_cannot_write():
     for validation in (Validation.DEFAULT, Validation.DISABLE):
         with pytest.raises(InvalidPayloadError):
             encode({"a": "\ud800"}, SECRET_KEY, Alg.HS256, validation=validation)
+
+
+def test_unknown_key_error_can_be_copied():
+    for kid in ("a", None):
+        error = UnknownKeyError(kid)
+        copied = pickle.loads(pickle.dumps(error))
+        assert (copied.kid, str(copied)) == (kid, str(error))
 
 
 def test_model_with_its_own_post_init():

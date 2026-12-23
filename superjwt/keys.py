@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 
 from superjwt.exceptions import InvalidKeyError, KeyLengthSecurityWarning
 from superjwt.key_formats import describe_key, is_pem_format
-from superjwt.utils import as_bytes
+from superjwt.utils import as_bytes, can_be_utf8, describe_value
 
 
 EDDSA_MESSAGE = (
@@ -22,7 +22,11 @@ EDDSA_MESSAGE = (
 
 
 class Key(ABC):
-    """Base class of the keys."""
+    """Base class of the keys.
+
+    A key can have a name (kid), and be limited to one algorithm (alg), or to signing or
+    verifying (key_ops).
+    """
 
     name: ClassVar[str]
     description: ClassVar[str]
@@ -33,6 +37,9 @@ class Key(ABC):
 
     _private_key: bytes = b""
     _public_key: bytes = b""
+    _kid: str | None = None
+    _alg: str | None = None
+    _key_ops: frozenset[str] | None = None
 
     @property
     def private_key(self) -> bytes:
@@ -45,8 +52,71 @@ class Key(ABC):
         """The public key, as it was given. Empty if the key does not have it."""
         return self._public_key
 
+    @property
+    def kid(self) -> str | None:
+        """The name of the key, for a token to say with which key it was signed."""
+        return self._kid
+
+    @kid.setter
+    def kid(self, kid: str | None) -> None:
+        if kid is not None and not isinstance(kid, str):
+            raise InvalidKeyError("Key ID 'kid' must be a string")
+        if kid is not None and not can_be_utf8(kid):
+            raise InvalidKeyError("Key ID 'kid' cannot be encoded as UTF-8")
+        self._kid = kid
+
+    @property
+    def alg(self) -> str | None:
+        """The only algorithm that the key can be used with, if it was chosen."""
+        return self._alg
+
+    @alg.setter
+    def alg(self, alg: str | None) -> None:
+        if alg is None:
+            self._alg = None
+            return
+        for name in self._get_fitting_algorithms():
+            if name == alg:
+                self._alg = name
+                return
+        if alg == "EdDSA" and isinstance(self, OKPKey):
+            raise InvalidKeyError(EDDSA_MESSAGE)
+        raise InvalidKeyError(
+            f"Algorithm {describe_value(alg)} cannot be used with this key"
+        )
+
+    @property
+    def key_ops(self) -> frozenset[str] | None:
+        """What the key can be used for, "sign" or "verify". Both if it is None."""
+        return self._key_ops
+
+    @key_ops.setter
+    def key_ops(
+        self, key_ops: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None
+    ) -> None:
+        if key_ops is None:
+            self._key_ops = None
+            return
+        if (
+            not isinstance(key_ops, (list, tuple, set, frozenset))
+            or not all(isinstance(operation, str) for operation in key_ops)
+            or len(set(key_ops)) != len(key_ops)
+        ):
+            raise InvalidKeyError(
+                "'key_ops' must be a list of strings without duplicates"
+            )
+        if {"sign", "verify"}.isdisjoint(key_ops):
+            raise InvalidKeyError(
+                "Key is not for signatures: its 'key_ops' has neither 'sign' nor 'verify'"
+            )
+        self._key_ops = frozenset(key_ops)
+
+    @property
+    def usable_algorithms(self) -> tuple[str, ...]:
+        """The names of the algorithms that the key can be used with."""
+        return self._get_fitting_algorithms() if self._alg is None else (self._alg,)
+
     def _get_fitting_algorithms(self) -> tuple[str, ...]:
-        """Get the names of the algorithms that the key can be used with."""
         return self.algorithms
 
     @classmethod
@@ -376,6 +446,21 @@ class AsymmetricKey(Key, Generic[PrivateKeyType, PublicKeyType]):
                 "This key does not have a public part, which verifying needs"
             )
         return self._public_key_obj
+
+    @property
+    def has_private_part(self) -> bool:
+        """Whether the key can sign."""
+        return self._private_key_obj is not None
+
+    def get_public_key(self) -> Self:
+        """Make a key that only has the public part of this one, for verifying tokens."""
+        key = type(self)()
+        key._public_key_obj = self._get_or_derive_public_key_obj()
+        key._public_key = self.public_key or self.export_public_key_pem()
+        key.allow_weak = self.allow_weak
+        key.kid = self.kid
+        key.alg = self.alg
+        return key
 
     def _get_or_derive_public_key_obj(self) -> PublicKeyType:
         """Get the public part of the key, also when only its private part was loaded."""

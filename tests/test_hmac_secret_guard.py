@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 from cryptography.x509.oid import NameOID
 
-from superjwt import Alg, OctKey, decode, encode
+from superjwt import Alg, ECKey, OctKey, decode, encode, export_jwk
 from superjwt.exceptions import InvalidKeyError
 from superjwt.utils import urlsafe_b64encode
 
@@ -302,7 +302,7 @@ def test_guard_time_does_not_explode():
 def test_key_in_utf16_or_encoded_twice():
     """PowerShell and other tools of Windows write a text in UTF-16."""
     pem = as_pem(spki("p256"), b"PUBLIC KEY")
-    jwk = b'{"kty": "EC", "crv": "P-256", "x": "AAAA", "y": "AAAA"}'
+    jwk = json.dumps(export_jwk(ECKey.import_public_key(pem))).encode()
     for data in (pem, jwk, openssh("p256"), spki("p256")):
         encoded = base64.encodebytes(data)
         refuse(base64.b64encode(encoded))

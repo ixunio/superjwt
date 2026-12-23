@@ -16,6 +16,7 @@ from superjwt import (
     RSAKey,
     decode,
     encode,
+    import_jwk,
 )
 from superjwt.exceptions import (
     InvalidKeyError,
@@ -31,6 +32,11 @@ RSA_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 MODULUS = RSA_KEY.public_key().public_numbers().n
 P448 = 2**448 - 2**224 - 1
 HMAC_SIZES = [("HS256", 32), ("HS384", 48), ("HS512", 64)]
+
+
+def import_key_as_jwk(secret: bytes, allow_weak: bool) -> OctKey:
+    jwk = {"kty": "oct", "k": urlsafe_b64encode(secret).decode()}
+    return import_jwk(jwk, allow_weak=allow_weak)
 
 
 def der(tag: int, content: bytes) -> bytes:
@@ -119,6 +125,7 @@ class TestHMAC:
         [
             lambda: OctKey.import_key(b"short", allow_weak=True),
             lambda: OctKey.import_verifying_key(b"short", allow_weak=True),
+            lambda: import_jwk({"kty": "oct", "k": "c2hvcnQ"}, allow_weak=True),
         ],
     )
     def test_warning_names_the_line_of_the_caller(self, load):
@@ -299,7 +306,7 @@ class TestImport:
     @pytest.mark.parametrize("allow_weak", ["false", "", 1, 0, None])
     def test_allow_weak_must_be_a_bool(self, allow_weak):
         """A text read from the environment is true, whatever it says."""
-        for load in (OctKey.import_key, OctKey.import_signing_key):
+        for load in (OctKey.import_key, OctKey.import_signing_key, import_key_as_jwk):
             with pytest.raises(TypeError, match="allow_weak must be a bool"):
                 load(b"x" * 40, allow_weak=allow_weak)
 

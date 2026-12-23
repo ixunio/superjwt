@@ -48,6 +48,7 @@ mkdocs serve
 | `algorithms.py` | How each algorithm signs and verifies |
 | `keys.py` | The keys, and the refusal of the weak ones |
 | `key_formats.py` | What a key looks like, to refuse a public key as an HMAC secret |
+| `jwk.py`, `keyset.py` | Keys in JSON, and sets of keys |
 | `exceptions.py` | The errors |
 
 ## Rules of the Code

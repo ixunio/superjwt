@@ -21,6 +21,9 @@ These changes can ask for a change in your code:
 
 ### New (✨)
 
+- Several keys, for key rotation or for the keys that an identity provider publishes (JWKS): `KeySet` and `decode_with_key_set()`
+- Keys in JSON (JWK): `import_jwk()`, `export_jwk()` and `jwk_thumbprint()`
+- A key can have a name, `key.kid`, which `encode()` writes in the headers, and be limited to one algorithm with `key.alg`, or to signing or verifying with `key.key_ops`
 - `decode()` is typed: a type checker knows that the claims are an instance of your model
 - `ClaimsValidationError` and `HeadersValidationError` have the details of each fault in `validation_errors`
 - `Key` and `Operation` can be imported from `superjwt`

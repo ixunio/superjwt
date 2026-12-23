@@ -58,6 +58,16 @@ class BaseJWSAlgorithm(ABC, Generic[KeyType]):
         """Say why a key of the right type does not fit."""
         return f"Key cannot be used with {self.name}"  # pragma: no cover
 
+    def check_key_use(self, key: KeyType, operation: Literal["sign", "verify"]) -> None:
+        """Refuse a key that does not fit, or that its owner keeps for another use."""
+        self.check_key(key)
+        if key.alg is not None and key.alg != self.name:
+            raise InvalidKeyError(
+                f"Key can only be used with '{key.alg}', not with '{self.name}'"
+            )
+        if key.key_ops is not None and operation not in key.key_ops:
+            raise InvalidKeyError(f"Key cannot be used to {operation}: see its 'key_ops'")
+
     @abstractmethod
     def sign(self, data: bytes, key: KeyType) -> bytes: ...
 
@@ -98,14 +108,14 @@ class HMACAlgorithm(BaseJWSAlgorithm[OctKey]):
         )
 
     def sign(self, data: bytes, key: OctKey) -> bytes:
-        self.check_key(key)
+        self.check_key_use(key, "sign")
 
         h = hmac.HMAC(key.private_key, self.hash_algorithm)
         h.update(data)
         return h.finalize()
 
     def verify(self, data: bytes, signature: bytes, key: OctKey) -> bool:
-        self.check_key(key)
+        self.check_key_use(key, "verify")
 
         h = hmac.HMAC(key.private_key, self.hash_algorithm)
         h.update(data)
@@ -138,7 +148,7 @@ class RSAAlgorithm(BaseJWSAlgorithm[RSAKey]):
         return self.key_type.generate(key_size)
 
     def sign(self, data: bytes, key: RSAKey) -> bytes:
-        self.check_key(key)
+        self.check_key_use(key, "sign")
 
         private_key = key._get_private_key_obj()
         try:
@@ -147,7 +157,7 @@ class RSAAlgorithm(BaseJWSAlgorithm[RSAKey]):
             raise InvalidKeyError(f"RSA key is too small for {self.name}") from e
 
     def verify(self, data: bytes, signature: bytes, key: RSAKey) -> bool:
-        self.check_key(key)
+        self.check_key_use(key, "verify")
 
         public_key = key._get_public_key_obj()
         try:
@@ -198,7 +208,7 @@ class ECDSAAlgorithm(BaseJWSAlgorithm[ECKey]):
         return f"Key with the curve {key.curve_name} cannot be used with {self.name}"
 
     def sign(self, data: bytes, key: ECKey) -> bytes:
-        self.check_key(key)
+        self.check_key_use(key, "sign")
 
         # Encode r and s as raw bytes for JWT format
         private_key = key._get_private_key_obj()
@@ -208,7 +218,7 @@ class ECDSAAlgorithm(BaseJWSAlgorithm[ECKey]):
         return r.to_bytes(length, "big") + s.to_bytes(length, "big")
 
     def verify(self, data: bytes, signature: bytes, key: ECKey) -> bool:
-        self.check_key(key)
+        self.check_key_use(key, "verify")
 
         # Verify signature has correct length
         length = (key.curve_key_size + 7) // 8
@@ -243,13 +253,13 @@ class EdDSAAlgorithm(BaseJWSAlgorithm[OKPKey]):
         return f"Key with the curve {key.curve_name} cannot be used with {self.name}"
 
     def sign(self, data: bytes, key: OKPKey) -> bytes:
-        self.check_key(key)
+        self.check_key_use(key, "sign")
 
         private_key = key._get_private_key_obj()
         return private_key.sign(data)
 
     def verify(self, data: bytes, signature: bytes, key: OKPKey) -> bool:
-        self.check_key(key)
+        self.check_key_use(key, "verify")
 
         public_key = key._get_public_key_obj()
         try:

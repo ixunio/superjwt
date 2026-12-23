@@ -92,6 +92,8 @@ def jws_encode(
     if not isinstance(key, Key):
         key = algorithm.key_type.import_signing_key(key)
 
+    if key.kid is not None:
+        headers = add_key_id(headers, key.kid, algorithm)
     if headers is None:
         encoded_headers = algorithm.default_encoded_headers
     else:
@@ -105,6 +107,21 @@ def jws_encode(
     compact = b".".join((encoded_headers, encoded_payload, urlsafe_b64encode(signature)))
     check_compact_size(compact)
     return compact
+
+
+def add_key_id(
+    headers: JOSEHeader | dict[str, Any] | None,
+    kid: str,
+    algorithm: BaseJWSAlgorithm[Key],
+) -> JOSEHeader | dict[str, Any]:
+    """Name the key in the headers, unless they already name one."""
+    if headers is None:
+        return {"alg": algorithm.name, "typ": "JWT", "kid": kid}
+    if isinstance(headers, dict):
+        return headers if headers.get("kid") is not None else {**headers, "kid": kid}
+    if isinstance(headers, JOSEHeader) and headers.kid is None:
+        return headers.model_copy(update={"kid": kid})
+    return headers
 
 
 def encode_headers(
@@ -175,6 +192,17 @@ def jws_decode(
         raise SignatureVerificationError()
 
     return decode_payload(encoded_payload)
+
+
+def read_key_id(compact: bytes | str) -> str | None:
+    """Get the 'kid' of a token that is not verified yet."""
+    encoded_headers, _, _ = split_compact(compact)
+    headers = decode_headers(encoded_headers)
+    if "kid" not in headers:
+        return None
+    if not isinstance(headers["kid"], str):
+        raise InvalidHeadersError("'kid' header must be a string")
+    return headers["kid"]
 
 
 def check_compact_size(compact: bytes | str) -> None:

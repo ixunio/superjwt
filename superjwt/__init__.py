@@ -6,9 +6,11 @@ internal, and can change in any release.
 
 from superjwt._version import __version__
 from superjwt.algorithms import Alg
+from superjwt.jwk import export_jwk, import_jwk, jwk_thumbprint
 from superjwt.jws import JWSToken, set_max_token_bytes
-from superjwt.jwt import decode, encode, inspect
+from superjwt.jwt import decode, decode_with_key_set, encode, inspect
 from superjwt.keys import ECKey, Key, OctKey, OKPKey, RSAKey
+from superjwt.keyset import KeySet, SkippedKey
 from superjwt.models import (
     JOSEHeader,
     JWTBaseModel,
@@ -30,15 +32,21 @@ __all__ = [
     "JWTDatetimeFloat",
     "JWTDatetimeInt",
     "Key",
+    "KeySet",
     "OKPKey",
     "OctKey",
     "Operation",
     "RSAKey",
+    "SkippedKey",
     "Validation",
     "ValidationConfig",
     "__version__",
     "decode",
+    "decode_with_key_set",
     "encode",
+    "export_jwk",
+    "import_jwk",
     "inspect",
+    "jwk_thumbprint",
     "set_max_token_bytes",
 ]

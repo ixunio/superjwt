@@ -7,11 +7,13 @@ from superjwt import (
     ECKey,
     JOSEHeader,
     JWSToken,
+    KeySet,
     OctKey,
     OKPKey,
     RSAKey,
     Validation,
     decode,
+    decode_with_key_set,
     encode,
     inspect,
     set_max_token_bytes,
@@ -275,7 +277,14 @@ class TestTokenFormat:
 
     @pytest.mark.parametrize("compact", [None, 1, ["a", "b", "c"], bytearray(b"a.b.c")])
     def test_token_of_another_type(self, compact):
-        for read in (inspect, lambda compact: decode(compact, "a" * 32, "HS256")):
+        key = OctKey.generate()
+        key.alg = "HS256"
+        key_set = KeySet([key])
+        for read in (
+            inspect,
+            lambda compact: decode(compact, "a" * 32, "HS256"),
+            lambda compact: decode_with_key_set(compact, key_set),
+        ):
             with pytest.raises(TypeError, match="Token must be bytes or str, not"):
                 read(compact)
 

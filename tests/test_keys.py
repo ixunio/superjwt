@@ -1080,18 +1080,18 @@ def test_sizes_and_curves_are_those_of_the_algorithms():
             continue
         instance = algorithm.get_instance()
         key = instance.generate_key()
-        assert algorithm.value in key._get_fitting_algorithms()
+        assert algorithm.value in key.usable_algorithms
         if isinstance(instance, HMACAlgorithm):
             size = OctKey._BYTES_BY_ALGORITHM[instance.name]
             assert size == instance.hash_algorithm.digest_size
         elif isinstance(instance, ECDSAAlgorithm):
             assert key.curve_name == instance.curve.name
-            assert key._get_fitting_algorithms() == (instance.name,)
+            assert key.usable_algorithms == (instance.name,)
         elif isinstance(key, OKPKey):
             assert key.curve_name == instance.name
-            assert key._get_fitting_algorithms() == (instance.name,)
+            assert key.usable_algorithms == (instance.name,)
             private_only = OKPKey.import_private_key(key.private_key)
-            assert private_only._get_fitting_algorithms() == (instance.name,)
+            assert private_only.usable_algorithms == (instance.name,)
 
 
 def test_every_fault_of_a_key_is_an_invalid_key_error(ec_p256_key_pair):
