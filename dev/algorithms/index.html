@@ -672,6 +672,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#load-and-write-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load and Write Keys 📂
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1261,6 +1272,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#load-and-write-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load and Write Keys 📂
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1795,23 +1817,45 @@
 </div>
 </div>
 </details>
+<h3 id="load-and-write-keys">Load and Write Keys 📂<a class="headerlink" href="#load-and-write-keys" title="Permanent link">&para;</a></h3>
+<p><code>encode()</code> and <code>decode()</code> take a key as its text, but then they read and check it each time. Load it once, when your application starts: with an RSA private key, a token is signed about 50 times faster.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">superjwt</span><span class="w"> </span><span class="kn">import</span> <span class="n">Alg</span><span class="p">,</span> <span class="n">RSAKey</span><span class="p">,</span> <span class="n">decode</span><span class="p">,</span> <span class="n">encode</span>
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>
+</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="n">pem</span> <span class="o">=</span> <span class="n">RSAKey</span><span class="o">.</span><span class="n">generate</span><span class="p">()</span><span class="o">.</span><span class="n">export_private_key_pem</span><span class="p">()</span>  <span class="c1"># yours comes from a file or a secret</span>
+</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a>
+</span><span id="__span-26-5"><a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="n">signing_key</span> <span class="o">=</span> <span class="n">RSAKey</span><span class="o">.</span><span class="n">import_signing_key</span><span class="p">(</span><span class="n">pem</span><span class="p">)</span>
+</span><span id="__span-26-6"><a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a><span class="n">compact</span> <span class="o">=</span> <span class="n">encode</span><span class="p">({</span><span class="s2">"sub"</span><span class="p">:</span> <span class="s2">"user"</span><span class="p">},</span> <span class="n">signing_key</span><span class="p">,</span> <span class="n">Alg</span><span class="o">.</span><span class="n">RS256</span><span class="p">)</span>
+</span><span id="__span-26-7"><a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a>
+</span><span id="__span-26-8"><a id="__codelineno-26-8" name="__codelineno-26-8" href="#__codelineno-26-8"></a><span class="c1"># for the application that verifies the tokens, which must not have the private key</span>
+</span><span id="__span-26-9"><a id="__codelineno-26-9" name="__codelineno-26-9" href="#__codelineno-26-9"></a><span class="n">public_pem</span> <span class="o">=</span> <span class="n">signing_key</span><span class="o">.</span><span class="n">export_public_key_pem</span><span class="p">()</span>
+</span><span id="__span-26-10"><a id="__codelineno-26-10" name="__codelineno-26-10" href="#__codelineno-26-10"></a>
+</span><span id="__span-26-11"><a id="__codelineno-26-11" name="__codelineno-26-11" href="#__codelineno-26-11"></a><span class="n">verifying_key</span> <span class="o">=</span> <span class="n">RSAKey</span><span class="o">.</span><span class="n">import_verifying_key</span><span class="p">(</span><span class="n">public_pem</span><span class="p">)</span>
+</span><span id="__span-26-12"><a id="__codelineno-26-12" name="__codelineno-26-12" href="#__codelineno-26-12"></a><span class="n">claims</span> <span class="o">=</span> <span class="n">decode</span><span class="p">(</span><span class="n">compact</span><span class="p">,</span> <span class="n">verifying_key</span><span class="p">,</span> <span class="n">Alg</span><span class="o">.</span><span class="n">RS256</span><span class="p">)</span>
+</span></code></pre></div>
+<p><code>RSAKey</code>, <code>ECKey</code> and <code>OKPKey</code> have the same methods:</p>
+<ul>
+<li><code>import_signing_key()</code> loads a private key, and <code>import_verifying_key()</code> a public one. An <code>OctKey</code>, which is an HMAC secret, has both too, and they do the same.</li>
+<li><code>export_private_key_pem()</code> and <code>export_public_key_pem()</code> write a key in PEM format.</li>
+<li><code>get_public_key()</code> makes a key that can only verify, and <code>has_private_part</code> says whether a key can sign.</li>
+</ul>
+<p><code>usable_algorithms</code> lists the algorithms that a key can be used with.</p>
 <hr />
 <h2 id="json-web-keys-jwk">JSON Web Keys (JWK)<a class="headerlink" href="#json-web-keys-jwk" title="Permanent link">&para;</a></h2>
 <p>A JWK is a key written in JSON (<a href="https://www.rfc-editor.org/rfc/rfc7517">RFC 7517</a>). <code>import_jwk()</code> reads one, given as a <code>dict</code> or as its JSON text, and <code>export_jwk()</code> writes one:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">superjwt</span><span class="w"> </span><span class="kn">import</span> <span class="n">Alg</span><span class="p">,</span> <span class="n">OKPKey</span><span class="p">,</span> <span class="n">decode</span><span class="p">,</span> <span class="n">encode</span><span class="p">,</span> <span class="n">export_jwk</span><span class="p">,</span> <span class="n">import_jwk</span><span class="p">,</span> <span class="n">jwk_thumbprint</span>
-</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>
-</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="n">key</span> <span class="o">=</span> <span class="n">OKPKey</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Ed25519"</span><span class="p">)</span>
-</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="n">key</span><span class="o">.</span><span class="n">kid</span> <span class="o">=</span> <span class="n">jwk_thumbprint</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>  <span class="c1"># a name that only depends on the key (RFC 7638)</span>
-</span><span id="__span-26-5"><a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a>
-</span><span id="__span-26-6"><a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a><span class="n">public_jwk</span> <span class="o">=</span> <span class="n">export_jwk</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
-</span><span id="__span-26-7"><a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a><span class="nb">print</span><span class="p">(</span><span class="n">public_jwk</span><span class="p">)</span>
-</span><span id="__span-26-8"><a id="__codelineno-26-8" name="__codelineno-26-8" href="#__codelineno-26-8"></a><span class="c1">#&gt; {</span>
-</span><span id="__span-26-9"><a id="__codelineno-26-9" name="__codelineno-26-9" href="#__codelineno-26-9"></a><span class="c1">#&gt;     'kty': 'OKP', 'crv': 'Ed25519', 'x': 'hYd3QyBrwT6xlGm...',</span>
-</span><span id="__span-26-10"><a id="__codelineno-26-10" name="__codelineno-26-10" href="#__codelineno-26-10"></a><span class="c1">#&gt;     'kid': 'Zpq8vJ0YzGvEX1f...', 'alg': 'Ed25519', 'use': 'sig'</span>
-</span><span id="__span-26-11"><a id="__codelineno-26-11" name="__codelineno-26-11" href="#__codelineno-26-11"></a><span class="c1">#&gt; }</span>
-</span><span id="__span-26-12"><a id="__codelineno-26-12" name="__codelineno-26-12" href="#__codelineno-26-12"></a>
-</span><span id="__span-26-13"><a id="__codelineno-26-13" name="__codelineno-26-13" href="#__codelineno-26-13"></a><span class="n">compact</span> <span class="o">=</span> <span class="n">encode</span><span class="p">({</span><span class="s2">"sub"</span><span class="p">:</span> <span class="s2">"user"</span><span class="p">},</span> <span class="n">key</span><span class="p">,</span> <span class="n">Alg</span><span class="o">.</span><span class="n">Ed25519</span><span class="p">)</span>
-</span><span id="__span-26-14"><a id="__codelineno-26-14" name="__codelineno-26-14" href="#__codelineno-26-14"></a><span class="n">claims</span> <span class="o">=</span> <span class="n">decode</span><span class="p">(</span><span class="n">compact</span><span class="p">,</span> <span class="n">import_jwk</span><span class="p">(</span><span class="n">public_jwk</span><span class="p">),</span> <span class="n">Alg</span><span class="o">.</span><span class="n">Ed25519</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">superjwt</span><span class="w"> </span><span class="kn">import</span> <span class="n">Alg</span><span class="p">,</span> <span class="n">OKPKey</span><span class="p">,</span> <span class="n">decode</span><span class="p">,</span> <span class="n">encode</span><span class="p">,</span> <span class="n">export_jwk</span><span class="p">,</span> <span class="n">import_jwk</span><span class="p">,</span> <span class="n">jwk_thumbprint</span>
+</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>
+</span><span id="__span-27-3"><a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="n">key</span> <span class="o">=</span> <span class="n">OKPKey</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Ed25519"</span><span class="p">)</span>
+</span><span id="__span-27-4"><a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a><span class="n">key</span><span class="o">.</span><span class="n">kid</span> <span class="o">=</span> <span class="n">jwk_thumbprint</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>  <span class="c1"># a name that only depends on the key (RFC 7638)</span>
+</span><span id="__span-27-5"><a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a>
+</span><span id="__span-27-6"><a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a><span class="n">public_jwk</span> <span class="o">=</span> <span class="n">export_jwk</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+</span><span id="__span-27-7"><a id="__codelineno-27-7" name="__codelineno-27-7" href="#__codelineno-27-7"></a><span class="nb">print</span><span class="p">(</span><span class="n">public_jwk</span><span class="p">)</span>
+</span><span id="__span-27-8"><a id="__codelineno-27-8" name="__codelineno-27-8" href="#__codelineno-27-8"></a><span class="c1">#&gt; {</span>
+</span><span id="__span-27-9"><a id="__codelineno-27-9" name="__codelineno-27-9" href="#__codelineno-27-9"></a><span class="c1">#&gt;     'kty': 'OKP', 'crv': 'Ed25519', 'x': 'hYd3QyBrwT6xlGm...',</span>
+</span><span id="__span-27-10"><a id="__codelineno-27-10" name="__codelineno-27-10" href="#__codelineno-27-10"></a><span class="c1">#&gt;     'kid': 'Zpq8vJ0YzGvEX1f...', 'alg': 'Ed25519', 'use': 'sig'</span>
+</span><span id="__span-27-11"><a id="__codelineno-27-11" name="__codelineno-27-11" href="#__codelineno-27-11"></a><span class="c1">#&gt; }</span>
+</span><span id="__span-27-12"><a id="__codelineno-27-12" name="__codelineno-27-12" href="#__codelineno-27-12"></a>
+</span><span id="__span-27-13"><a id="__codelineno-27-13" name="__codelineno-27-13" href="#__codelineno-27-13"></a><span class="n">compact</span> <span class="o">=</span> <span class="n">encode</span><span class="p">({</span><span class="s2">"sub"</span><span class="p">:</span> <span class="s2">"user"</span><span class="p">},</span> <span class="n">key</span><span class="p">,</span> <span class="n">Alg</span><span class="o">.</span><span class="n">Ed25519</span><span class="p">)</span>
+</span><span id="__span-27-14"><a id="__codelineno-27-14" name="__codelineno-27-14" href="#__codelineno-27-14"></a><span class="n">claims</span> <span class="o">=</span> <span class="n">decode</span><span class="p">(</span><span class="n">compact</span><span class="p">,</span> <span class="n">import_jwk</span><span class="p">(</span><span class="n">public_jwk</span><span class="p">),</span> <span class="n">Alg</span><span class="o">.</span><span class="n">Ed25519</span><span class="p">)</span>
 </span></code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">The private part</p>
@@ -1827,49 +1871,48 @@
 <hr />
 <h2 id="key-sets-and-key-rotation">Key Sets and Key Rotation<a class="headerlink" href="#key-sets-and-key-rotation" title="Permanent link">&para;</a></h2>
 <p>With several keys, each key has a name, its <code>kid</code>, and each token says in its headers which key signed it. <code>decode_with_key_set()</code> finds the key in a set that you trust:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">superjwt</span><span class="w"> </span><span class="kn">import</span> <span class="n">Alg</span><span class="p">,</span> <span class="n">KeySet</span><span class="p">,</span> <span class="n">OKPKey</span><span class="p">,</span> <span class="n">decode_with_key_set</span><span class="p">,</span> <span class="n">encode</span>
-</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>
-</span><span id="__span-27-3"><a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="n">old_key</span> <span class="o">=</span> <span class="n">OKPKey</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Ed25519"</span><span class="p">)</span>
-</span><span id="__span-27-4"><a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a><span class="n">old_key</span><span class="o">.</span><span class="n">kid</span> <span class="o">=</span> <span class="s2">"2026-11"</span>
-</span><span id="__span-27-5"><a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a><span class="n">new_key</span> <span class="o">=</span> <span class="n">OKPKey</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Ed25519"</span><span class="p">)</span>
-</span><span id="__span-27-6"><a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a><span class="n">new_key</span><span class="o">.</span><span class="n">kid</span> <span class="o">=</span> <span class="s2">"2026-12"</span>
-</span><span id="__span-27-7"><a id="__codelineno-27-7" name="__codelineno-27-7" href="#__codelineno-27-7"></a>
-</span><span id="__span-27-8"><a id="__codelineno-27-8" name="__codelineno-27-8" href="#__codelineno-27-8"></a><span class="c1"># encode() writes the 'kid' of the key in the headers</span>
-</span><span id="__span-27-9"><a id="__codelineno-27-9" name="__codelineno-27-9" href="#__codelineno-27-9"></a><span class="n">compact</span> <span class="o">=</span> <span class="n">encode</span><span class="p">({</span><span class="s2">"sub"</span><span class="p">:</span> <span class="s2">"user"</span><span class="p">},</span> <span class="n">new_key</span><span class="p">,</span> <span class="n">Alg</span><span class="o">.</span><span class="n">Ed25519</span><span class="p">)</span>
-</span><span id="__span-27-10"><a id="__codelineno-27-10" name="__codelineno-27-10" href="#__codelineno-27-10"></a>
-</span><span id="__span-27-11"><a id="__codelineno-27-11" name="__codelineno-27-11" href="#__codelineno-27-11"></a><span class="c1"># tokens signed with the old key are valid until you remove it from the set</span>
-</span><span id="__span-27-12"><a id="__codelineno-27-12" name="__codelineno-27-12" href="#__codelineno-27-12"></a><span class="n">keys</span> <span class="o">=</span> <span class="n">KeySet</span><span class="p">([</span><span class="n">new_key</span><span class="p">,</span> <span class="n">old_key</span><span class="p">])</span>
-</span><span id="__span-27-13"><a id="__codelineno-27-13" name="__codelineno-27-13" href="#__codelineno-27-13"></a><span class="n">claims</span> <span class="o">=</span> <span class="n">decode_with_key_set</span><span class="p">(</span><span class="n">compact</span><span class="p">,</span> <span class="n">keys</span><span class="p">)</span>
-</span><span id="__span-27-14"><a id="__codelineno-27-14" name="__codelineno-27-14" href="#__codelineno-27-14"></a>
-</span><span id="__span-27-15"><a id="__codelineno-27-15" name="__codelineno-27-15" href="#__codelineno-27-15"></a><span class="c1"># what you publish for the services that verify your tokens, without any private part</span>
-</span><span id="__span-27-16"><a id="__codelineno-27-16" name="__codelineno-27-16" href="#__codelineno-27-16"></a><span class="nb">print</span><span class="p">(</span><span class="n">keys</span><span class="o">.</span><span class="n">to_jwks</span><span class="p">())</span>
-</span><span id="__span-27-17"><a id="__codelineno-27-17" name="__codelineno-27-17" href="#__codelineno-27-17"></a><span class="c1">#&gt; {'keys': [{'kty': 'OKP', 'crv': 'Ed25519', 'x': '...', 'kid': '2026-12', ...}, ...]}</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">superjwt</span><span class="w"> </span><span class="kn">import</span> <span class="n">Alg</span><span class="p">,</span> <span class="n">KeySet</span><span class="p">,</span> <span class="n">OKPKey</span><span class="p">,</span> <span class="n">decode_with_key_set</span><span class="p">,</span> <span class="n">encode</span>
+</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>
+</span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="n">old_key</span> <span class="o">=</span> <span class="n">OKPKey</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Ed25519"</span><span class="p">)</span>
+</span><span id="__span-28-4"><a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="n">old_key</span><span class="o">.</span><span class="n">kid</span> <span class="o">=</span> <span class="s2">"2026-11"</span>
+</span><span id="__span-28-5"><a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a><span class="n">new_key</span> <span class="o">=</span> <span class="n">OKPKey</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Ed25519"</span><span class="p">)</span>
+</span><span id="__span-28-6"><a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a><span class="n">new_key</span><span class="o">.</span><span class="n">kid</span> <span class="o">=</span> <span class="s2">"2026-12"</span>
+</span><span id="__span-28-7"><a id="__codelineno-28-7" name="__codelineno-28-7" href="#__codelineno-28-7"></a>
+</span><span id="__span-28-8"><a id="__codelineno-28-8" name="__codelineno-28-8" href="#__codelineno-28-8"></a><span class="c1"># encode() writes the 'kid' of the key in the headers</span>
+</span><span id="__span-28-9"><a id="__codelineno-28-9" name="__codelineno-28-9" href="#__codelineno-28-9"></a><span class="n">compact</span> <span class="o">=</span> <span class="n">encode</span><span class="p">({</span><span class="s2">"sub"</span><span class="p">:</span> <span class="s2">"user"</span><span class="p">},</span> <span class="n">new_key</span><span class="p">,</span> <span class="n">Alg</span><span class="o">.</span><span class="n">Ed25519</span><span class="p">)</span>
+</span><span id="__span-28-10"><a id="__codelineno-28-10" name="__codelineno-28-10" href="#__codelineno-28-10"></a>
+</span><span id="__span-28-11"><a id="__codelineno-28-11" name="__codelineno-28-11" href="#__codelineno-28-11"></a><span class="c1"># tokens signed with the old key are valid until you remove it from the set</span>
+</span><span id="__span-28-12"><a id="__codelineno-28-12" name="__codelineno-28-12" href="#__codelineno-28-12"></a><span class="n">keys</span> <span class="o">=</span> <span class="n">KeySet</span><span class="p">([</span><span class="n">new_key</span><span class="p">,</span> <span class="n">old_key</span><span class="p">])</span>
+</span><span id="__span-28-13"><a id="__codelineno-28-13" name="__codelineno-28-13" href="#__codelineno-28-13"></a><span class="n">claims</span> <span class="o">=</span> <span class="n">decode_with_key_set</span><span class="p">(</span><span class="n">compact</span><span class="p">,</span> <span class="n">keys</span><span class="p">)</span>
+</span><span id="__span-28-14"><a id="__codelineno-28-14" name="__codelineno-28-14" href="#__codelineno-28-14"></a>
+</span><span id="__span-28-15"><a id="__codelineno-28-15" name="__codelineno-28-15" href="#__codelineno-28-15"></a><span class="c1"># what you publish for the services that verify your tokens, without any private part</span>
+</span><span id="__span-28-16"><a id="__codelineno-28-16" name="__codelineno-28-16" href="#__codelineno-28-16"></a><span class="nb">print</span><span class="p">(</span><span class="n">keys</span><span class="o">.</span><span class="n">to_jwks</span><span class="p">())</span>
+</span><span id="__span-28-17"><a id="__codelineno-28-17" name="__codelineno-28-17" href="#__codelineno-28-17"></a><span class="c1">#&gt; {'keys': [{'kty': 'OKP', 'crv': 'Ed25519', 'x': '...', 'kid': '2026-12', ...}, ...]}</span>
 </span></code></pre></div>
 <p>A token only chooses a key by its name. The algorithm is the one of the key, not the one that the token asks for, so set <code>key.alg</code> on RSA keys and HMAC secrets, which fit several. A key or an address written in the token (<code>jwk</code>, <code>jku</code>, <code>x5c</code>, <code>x5u</code>) is never used. A token without <code>kid</code> is only accepted if the set has a single key, and a token with a <code>kid</code> only if a key of the set has this name.</p>
 <h3 id="the-published-keys-of-an-identity-provider">The Published Keys of an Identity Provider<a class="headerlink" href="#the-published-keys-of-an-identity-provider" title="Permanent link">&para;</a></h3>
 <p>Google, Microsoft, GitHub and others publish their public keys as a JWKS (<a href="https://www.rfc-editor.org/rfc/rfc7517#section-5">RFC 7517</a>). SuperJWT reads the document but does not download it: use the HTTP client of your application.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Literal</span>
-</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">urllib.request</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlopen</span>
-</span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a>
-</span><span id="__span-28-4"><a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">superjwt</span><span class="w"> </span><span class="kn">import</span> <span class="n">Alg</span><span class="p">,</span> <span class="n">JWTClaims</span><span class="p">,</span> <span class="n">JWTDatetimeInt</span><span class="p">,</span> <span class="n">KeySet</span><span class="p">,</span> <span class="n">decode_with_key_set</span>
-</span><span id="__span-28-5"><a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a>
-</span><span id="__span-28-6"><a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a><span class="n">CLIENT_ID</span> <span class="o">=</span> <span class="s2">"your-client-id"</span>
-</span><span id="__span-28-7"><a id="__codelineno-28-7" name="__codelineno-28-7" href="#__codelineno-28-7"></a>
-</span><span id="__span-28-8"><a id="__codelineno-28-8" name="__codelineno-28-8" href="#__codelineno-28-8"></a>
-</span><span id="__span-28-9"><a id="__codelineno-28-9" name="__codelineno-28-9" href="#__codelineno-28-9"></a><span class="k">class</span><span class="w"> </span><span class="nc">GoogleClaims</span><span class="p">(</span><span class="n">JWTClaims</span><span class="p">):</span>
-</span><span id="__span-28-10"><a id="__codelineno-28-10" name="__codelineno-28-10" href="#__codelineno-28-10"></a>    <span class="n">iss</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"https://accounts.google.com"</span><span class="p">]</span>
-</span><span id="__span-28-11"><a id="__codelineno-28-11" name="__codelineno-28-11" href="#__codelineno-28-11"></a>    <span class="n">aud</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"your-client-id"</span><span class="p">]</span>
-</span><span id="__span-28-12"><a id="__codelineno-28-12" name="__codelineno-28-12" href="#__codelineno-28-12"></a>    <span class="n">sub</span><span class="p">:</span> <span class="nb">str</span>
-</span><span id="__span-28-13"><a id="__codelineno-28-13" name="__codelineno-28-13" href="#__codelineno-28-13"></a>    <span class="n">exp</span><span class="p">:</span> <span class="n">JWTDatetimeInt</span>
-</span><span id="__span-28-14"><a id="__codelineno-28-14" name="__codelineno-28-14" href="#__codelineno-28-14"></a>
-</span><span id="__span-28-15"><a id="__codelineno-28-15" name="__codelineno-28-15" href="#__codelineno-28-15"></a>
-</span><span id="__span-28-16"><a id="__codelineno-28-16" name="__codelineno-28-16" href="#__codelineno-28-16"></a><span class="k">with</span> <span class="n">urlopen</span><span class="p">(</span><span class="s2">"https://www.googleapis.com/oauth2/v3/certs"</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span> <span class="k">as</span> <span class="n">response</span><span class="p">:</span>
-</span><span id="__span-28-17"><a id="__codelineno-28-17" name="__codelineno-28-17" href="#__codelineno-28-17"></a>    <span class="n">keys</span> <span class="o">=</span> <span class="n">KeySet</span><span class="o">.</span><span class="n">from_jwks</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">read</span><span class="p">(),</span> <span class="n">algorithms</span><span class="o">=</span><span class="p">[</span><span class="n">Alg</span><span class="o">.</span><span class="n">RS256</span><span class="p">])</span>
-</span><span id="__span-28-18"><a id="__codelineno-28-18" name="__codelineno-28-18" href="#__codelineno-28-18"></a>
-</span><span id="__span-28-19"><a id="__codelineno-28-19" name="__codelineno-28-19" href="#__codelineno-28-19"></a>
-</span><span id="__span-28-20"><a id="__codelineno-28-20" name="__codelineno-28-20" href="#__codelineno-28-20"></a>
-</span><span id="__span-28-21"><a id="__codelineno-28-21" name="__codelineno-28-21" href="#__codelineno-28-21"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_google_token</span><span class="p">(</span><span class="n">compact</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GoogleClaims</span><span class="p">:</span>
-</span><span id="__span-28-22"><a id="__codelineno-28-22" name="__codelineno-28-22" href="#__codelineno-28-22"></a>    <span class="k">return</span> <span class="n">decode_with_key_set</span><span class="p">(</span><span class="n">compact</span><span class="p">,</span> <span class="n">keys</span><span class="p">,</span> <span class="n">validation</span><span class="o">=</span><span class="n">GoogleClaims</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Literal</span>
+</span><span id="__span-29-2"><a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">urllib.request</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlopen</span>
+</span><span id="__span-29-3"><a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a>
+</span><span id="__span-29-4"><a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">superjwt</span><span class="w"> </span><span class="kn">import</span> <span class="n">Alg</span><span class="p">,</span> <span class="n">JWTClaims</span><span class="p">,</span> <span class="n">JWTDatetimeInt</span><span class="p">,</span> <span class="n">KeySet</span><span class="p">,</span> <span class="n">decode_with_key_set</span>
+</span><span id="__span-29-5"><a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a>
+</span><span id="__span-29-6"><a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a><span class="n">CLIENT_ID</span> <span class="o">=</span> <span class="s2">"your-client-id"</span>
+</span><span id="__span-29-7"><a id="__codelineno-29-7" name="__codelineno-29-7" href="#__codelineno-29-7"></a>
+</span><span id="__span-29-8"><a id="__codelineno-29-8" name="__codelineno-29-8" href="#__codelineno-29-8"></a>
+</span><span id="__span-29-9"><a id="__codelineno-29-9" name="__codelineno-29-9" href="#__codelineno-29-9"></a><span class="k">class</span><span class="w"> </span><span class="nc">GoogleClaims</span><span class="p">(</span><span class="n">JWTClaims</span><span class="p">):</span>
+</span><span id="__span-29-10"><a id="__codelineno-29-10" name="__codelineno-29-10" href="#__codelineno-29-10"></a>    <span class="n">iss</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"https://accounts.google.com"</span><span class="p">]</span>
+</span><span id="__span-29-11"><a id="__codelineno-29-11" name="__codelineno-29-11" href="#__codelineno-29-11"></a>    <span class="n">aud</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"your-client-id"</span><span class="p">]</span>
+</span><span id="__span-29-12"><a id="__codelineno-29-12" name="__codelineno-29-12" href="#__codelineno-29-12"></a>    <span class="n">sub</span><span class="p">:</span> <span class="nb">str</span>
+</span><span id="__span-29-13"><a id="__codelineno-29-13" name="__codelineno-29-13" href="#__codelineno-29-13"></a>    <span class="n">exp</span><span class="p">:</span> <span class="n">JWTDatetimeInt</span>
+</span><span id="__span-29-14"><a id="__codelineno-29-14" name="__codelineno-29-14" href="#__codelineno-29-14"></a>
+</span><span id="__span-29-15"><a id="__codelineno-29-15" name="__codelineno-29-15" href="#__codelineno-29-15"></a>
+</span><span id="__span-29-16"><a id="__codelineno-29-16" name="__codelineno-29-16" href="#__codelineno-29-16"></a><span class="k">with</span> <span class="n">urlopen</span><span class="p">(</span><span class="s2">"https://www.googleapis.com/oauth2/v3/certs"</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span> <span class="k">as</span> <span class="n">response</span><span class="p">:</span>
+</span><span id="__span-29-17"><a id="__codelineno-29-17" name="__codelineno-29-17" href="#__codelineno-29-17"></a>    <span class="n">keys</span> <span class="o">=</span> <span class="n">KeySet</span><span class="o">.</span><span class="n">from_jwks</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">read</span><span class="p">(),</span> <span class="n">algorithms</span><span class="o">=</span><span class="p">[</span><span class="n">Alg</span><span class="o">.</span><span class="n">RS256</span><span class="p">])</span>
+</span><span id="__span-29-18"><a id="__codelineno-29-18" name="__codelineno-29-18" href="#__codelineno-29-18"></a>
+</span><span id="__span-29-19"><a id="__codelineno-29-19" name="__codelineno-29-19" href="#__codelineno-29-19"></a>
+</span><span id="__span-29-20"><a id="__codelineno-29-20" name="__codelineno-29-20" href="#__codelineno-29-20"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_google_token</span><span class="p">(</span><span class="n">compact</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GoogleClaims</span><span class="p">:</span>
+</span><span id="__span-29-21"><a id="__codelineno-29-21" name="__codelineno-29-21" href="#__codelineno-29-21"></a>    <span class="k">return</span> <span class="n">decode_with_key_set</span><span class="p">(</span><span class="n">compact</span><span class="p">,</span> <span class="n">keys</span><span class="p">,</span> <span class="n">validation</span><span class="o">=</span><span class="n">GoogleClaims</span><span class="p">)</span>
 </span></code></pre></div>
 <ul>
 <li><strong>Give the algorithms</strong> that this provider uses, and only them.</li>

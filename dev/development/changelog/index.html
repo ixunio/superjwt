@@ -875,15 +875,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased" class="md-nav__link">
+  <a href="#v090-2026-12-23" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Unreleased
+        v0.9.0 (2026-12-23)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Unreleased">
+    <nav class="md-nav" aria-label="v0.9.0 (2026-12-23)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1422,15 +1422,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased" class="md-nav__link">
+  <a href="#v090-2026-12-23" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Unreleased
+        v0.9.0 (2026-12-23)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Unreleased">
+    <nav class="md-nav" aria-label="v0.9.0 (2026-12-23)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1832,7 +1832,7 @@
 
 
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
-<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<h2 id="v090-2026-12-23">v0.9.0 (2026-12-23)<a class="headerlink" href="#v090-2026-12-23" title="Permanent link">&para;</a></h2>
 <h3 id="upgrading-from-08">Upgrading from 0.8 (⚠️)<a class="headerlink" href="#upgrading-from-08" title="Permanent link">&para;</a></h3>
 <p>These changes can ask for a change in your code:</p>
 <ul>
@@ -1851,24 +1851,25 @@
 </ul>
 <h3 id="new">New (✨)<a class="headerlink" href="#new" title="Permanent link">&para;</a></h3>
 <ul>
-<li>Several keys, for key rotation or for the keys that an identity provider publishes (JWKS): <code>KeySet</code> and <code>decode_with_key_set()</code></li>
-<li>Keys in JSON (JWK): <code>import_jwk()</code>, <code>export_jwk()</code> and <code>jwk_thumbprint()</code></li>
+<li>Several keys, for key rotation or for the keys that an identity provider publishes (JWKS): <code>KeySet</code> and <code>decode_with_key_set()</code>, which raises an <code>UnknownKeyError</code> for a key that is not in the set (<a href="https://github.com/ixunio/superjwt/issues/98">#98</a>)</li>
+<li>Keys in JSON (JWK): <code>import_jwk()</code>, <code>export_jwk()</code> and <code>jwk_thumbprint()</code> (<a href="https://github.com/ixunio/superjwt/issues/98">#98</a>)</li>
 <li>A key can have a name, <code>key.kid</code>, which <code>encode()</code> writes in the headers, and be limited to one algorithm with <code>key.alg</code>, or to signing or verifying with <code>key.key_ops</code></li>
+<li><code>get_public_key()</code> makes a key that can only verify, and <code>has_private_part</code> and <code>usable_algorithms</code> say what a key can do</li>
 <li><code>decode()</code> is typed: a type checker knows that the claims are an instance of your model</li>
 <li><code>ClaimsValidationError</code> and <code>HeadersValidationError</code> have the details of each fault in <code>validation_errors</code></li>
 <li><code>Key</code> and <code>Operation</code> can be imported from <code>superjwt</code></li>
-<li>Python 3.15 is supported</li>
+<li>Python 3.15 is supported (<a href="https://github.com/ixunio/superjwt/issues/44">#44</a>)</li>
 </ul>
 <h3 id="security">Security (🔒)<a class="headerlink" href="#security" title="Permanent link">&para;</a></h3>
 <p><em>Tokens</em></p>
 <ul>
-<li>A token could change how it was checked, with claims named <code>internal__now</code>, <code>internal__leeway</code> and <code>internal__allow_future_iat</code></li>
+<li>A token could choose the time at which it was checked, with a claim named <code>internal__now</code>: an expired token was accepted. In a claims model inside another one, <code>internal__leeway</code> and <code>internal__allow_future_iat</code> worked too</li>
 <li><code>ValidationConfig(leeway=0)</code>, without a model, accepted expired tokens</li>
 <li>The claims of a detached payload were read from what was received, not from what was signed: whoever sent the payload could add some</li>
 <li>An <code>alias_generator</code>, an alias or a computed field in a claims model could hide <code>'exp'</code>, and an expired token was accepted</li>
 <li>A claim of the token could take the place of a field that the model reads under another name, in <code>to_dict()</code> and in a token encoded again</li>
 <li>The model given in <code>headers_validation</code> was ignored for a token with the default headers</li>
-<li>With an infinite leeway or <code>NaN</code>, or with an infinite date, no token ever expired</li>
+<li>With an infinite leeway or <code>NaN</code>, no token ever expired. Neither did a token with an infinite <code>'exp'</code>, when the model declares it as a number</li>
 <li>A date above 20 billion was read as milliseconds, so a token for the year 5138 was valid since 1973</li>
 <li>The same token could be written in several ways, which defeats a list of revoked tokens: <code>=</code> is refused at the end of its parts</li>
 <li>The signature is verified before anything is read from the payload</li>
@@ -1895,6 +1896,7 @@
 <li><code>import_key()</code> takes <code>derive_public_key</code> by its name only</li>
 <li><code>set_max_token_bytes()</code> refuses anything else than a positive number of bytes</li>
 <li><code>typing-extensions</code> is no longer a dependency</li>
+<li>The new checks take some time: about 13 microseconds more for <code>encode()</code> and 5 for <code>decode()</code>, with a small token</li>
 </ul>
 <h3 id="fixes">Fixes (🐛)<a class="headerlink" href="#fixes" title="Permanent link">&para;</a></h3>
 <ul>
@@ -1911,7 +1913,7 @@
 <li>A headers model can have a field of a type that JSON does not have, such as a <code>UUID</code></li>
 <li>The time and the leeway given in <code>ValidationConfig</code> are also used for a claims model inside another one</li>
 <li>A detached payload with text that is not ASCII could not be verified</li>
-<li>A PEM key with spaces around it loads with every supported version of <code>cryptography</code></li>
+<li>A PEM key can have spaces around it, and its lines can be indented</li>
 <li><code>export_public_key_pem()</code> works on a key that only has its private part</li>
 </ul>
 <h2 id="v080-2026-01-29">v0.8.0 (2026-01-29)<a class="headerlink" href="#v080-2026-01-29" title="Permanent link">&para;</a></h2>
