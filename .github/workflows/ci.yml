@@ -219,6 +219,7 @@ jobs:
     needs: [validate-release]
     if: needs.validate-release.outputs.is_valid_release == 'true'
     permissions:
+      actions: write
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -232,8 +233,6 @@ jobs:
       
       - name: Create GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
-        env:
-          GITHUB_TOKEN: ${{ secrets.PAT_CI_TOKEN }}
         with:
           tag_name: v${{ needs.validate-release.outputs.version }}
           name: ${{ needs.validate-release.outputs.version }} (${{ needs.validate-release.outputs.release_date }})
@@ -241,3 +240,11 @@ jobs:
             ${{ needs.validate-release.outputs.changelog_content }}
           draft: false
           prerelease: false
+      
+      # The tag and the release are made with the token of this workflow: GitHub starts no
+      # other workflow for them, so this one is started here.
+      - name: Publish the package and its documentation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.validate-release.outputs.version }}
+        run: gh workflow run post-release.yml --ref "$TAG"
