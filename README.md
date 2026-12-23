@@ -33,6 +33,7 @@ SuperJWT is a minimalist JWT library for Python 3.11+ that combines the simplici
 
 - 🔐 **Secure by default** - JWS signature algorithm required.
 - 🪶 **Minimalist** - Clean, modern code with minimal dependencies.
+- 🔑 **Key rotation** - Several keys chosen by their `kid`, and JWKS support.
 - ✔️ **JWT validation** - Easy claims validation with Pydantic models.
 - 🏷️ **Type hints** - IDE autocompletion with your JWT claims or JOSE headers.
 

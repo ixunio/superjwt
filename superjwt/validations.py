@@ -62,16 +62,30 @@ DEFAULT_TIME_SETTINGS = TimeSettings()
 TIME_SETTINGS_KEY = "time_settings"  # in the context of a validation
 
 
-def get_names_read(name: str, model: type[BaseModel]) -> list[str]:
-    """Get the names in a token that can give its value to a field, by order of priority."""
-    alias = model.model_fields[name].validation_alias
-    if alias is None or model.model_config.get("validate_by_alias") is False:
-        return [name]
-    choices = alias.choices if isinstance(alias, AliasChoices) else [alias]
-    names = [choice for choice in choices if isinstance(choice, str)]
-    if any(model.model_config.get(k) for k in ("populate_by_name", "validate_by_name")):
-        names.append(name)
-    return names
+def get_names_read(model: type[BaseModel]) -> dict[str, list[str]]:
+    """Get for each field the names in a token that can give its value, by order of
+    priority."""
+    config = model.model_config
+    by_alias = config.get("validate_by_alias") is not False
+    by_name = config.get("populate_by_name") or config.get("validate_by_name")
+    names_read = {}
+    for name, field in model.model_fields.items():
+        alias = field.validation_alias
+        if alias is None or not by_alias:
+            names_read[name] = [name]
+            continue
+        choices = alias.choices if isinstance(alias, AliasChoices) else [alias]
+        names = [choice for choice in choices if isinstance(choice, str)]
+        names_read[name] = [*names, name] if by_name else names
+    return names_read
+
+
+def get_names_written(model: type[BaseModel]) -> dict[str, str]:
+    """Get for each field the name that it has in a token."""
+    return {
+        name: field.serialization_alias or name
+        for name, field in model.model_fields.items()
+    }
 
 
 def _has_infinite_number(value: Any) -> bool:
@@ -116,8 +130,8 @@ class JWTBaseModel(BaseModel):
             return self
         model = type(self)
         names = {
-            field.serialization_alias or name
-            for name, field in model.model_fields.items()
+            written
+            for name, written in get_names_written(model).items()
             if getattr(self, name) is not None
         }
         names.update(
@@ -130,7 +144,9 @@ class JWTBaseModel(BaseModel):
     def revalidate(self, context: dict[str, Any] | None = None) -> None:
         """Re-validate the pydantic instance against its own model."""
         # not the instance itself: pydantic would look for the names of a token in it
-        names = self._get_names_to_validate()
+        names = {
+            name: names[0] for name, names in get_names_read(type(self)).items() if names
+        }
         values = {**(self.model_extra or {}), **self.__dict__}
         self.model_validate(
             {names.get(name, name): value for name, value in values.items()},
@@ -166,24 +182,14 @@ class JWTBaseModel(BaseModel):
         """Get the values by the names that a token has."""
         return self.model_dump(exclude_none=True, by_alias=True, warnings=False)
 
-    def _get_names_to_validate(self) -> dict[str, str]:
-        """Get the name in a token that this model reads for each field."""
-        model = type(self)
-        return {
-            name: next(iter(get_names_read(name, model)), name)
-            for name in model.model_fields
-        }
-
     def _to_dict_to_validate(self) -> dict[str, Any]:
         """Get the values of the token by the names that this model reads, which can be
         different from the ones that it writes, and without what it computes."""
         data = self.model_dump(
             exclude_none=True, by_alias=True, round_trip=True, warnings=False
         )
-        names = {
-            type(self).model_fields[name].serialization_alias or name: read
-            for name, read in self._get_names_to_validate().items()
-        }
+        written, read = get_names_written(type(self)), get_names_read(type(self))
+        names = {written[name]: names[0] for name, names in read.items() if names}
         return {names.get(name, name): value for name, value in data.items()}
 
     def spoof_time(self, set_now: datetime | None) -> None:
@@ -306,11 +312,10 @@ class JOSEHeader(JWTBaseModel):
 
     def _get_extensions(self) -> dict[str, Any]:
         """Get the values of the headers that the model declares, by their name in a token."""
-        model = type(self)
         return {
             read: getattr(self, name) if name in self.model_fields_set else None
-            for name in model.model_fields
-            for read in get_names_read(name, model)
+            for name, names in get_names_read(type(self)).items()
+            for read in names
         }
 
 
@@ -557,6 +562,7 @@ def check_model_reads_a_token(model: type[JWTBaseModel]) -> None:
     """
     if model in _checked_models:
         return
+    names_read = get_names_read(model)
     checked: tuple[str, ...] = ()
     if issubclass(model, JWTClaims):
         checked = CHECKED_CLAIMS
@@ -564,13 +570,13 @@ def check_model_reads_a_token(model: type[JWTBaseModel]) -> None:
         checked = CHECKED_HEADERS
     else:
         for name in CHECKED_CLAIMS:
-            if any(name in get_names_read(field, model) for field in model.model_fields):
+            if any(name in names for names in names_read.values()):
                 raise TypeError(
                     f"{model.__name__} has {name!r} but does not check it: it must "
                     "inherit from JWTClaims"
                 )
     for name in checked:
-        if name in model.model_fields and name not in get_names_read(name, model):
+        if name not in names_read.get(name, [name]):
             raise TypeError(
                 f"{model.__name__} does not read {name!r} under its own name, so it would "
                 f"not be checked: declare the field with alias={name!r}"

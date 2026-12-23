@@ -575,7 +575,7 @@ def test_model_that_does_not_read_its_aliases():
     claims.revalidate()
     token = encode(claims, SECRET_KEY, "HS256")
     assert inspect(token).payload == {"tid": "acme"}
-    assert get_names_read("tenant", ByNameOnly) == ["tenant"]
+    assert get_names_read(ByNameOnly)["tenant"] == ["tenant"]
 
 
 # ============================================================================
