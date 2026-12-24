@@ -23,6 +23,7 @@ from superjwt.utils import urlsafe_b64encode
 
 
 KeyType = TypeVar("KeyType", bound=Key)
+PureKeyType = TypeVar("PureKeyType", bound=OKPKey | AKPKey)
 
 
 class BaseJWSAlgorithm(ABC, Generic[KeyType]):
@@ -241,7 +242,27 @@ class ECDSAAlgorithm(BaseJWSAlgorithm[ECKey]):
             return False
 
 
-class EdDSAAlgorithm(BaseJWSAlgorithm[OKPKey]):
+class PureSignatureAlgorithm(BaseJWSAlgorithm[PureKeyType]):
+    """Base class of the algorithms that sign the data itself, without a choice of hash."""
+
+    def sign(self, data: bytes, key: PureKeyType) -> bytes:
+        self.check_key_use(key, "sign")
+
+        private_key = key._get_private_key_obj()
+        return private_key.sign(data)
+
+    def verify(self, data: bytes, signature: bytes, key: PureKeyType) -> bool:
+        self.check_key_use(key, "verify")
+
+        public_key = key._get_public_key_obj()
+        try:
+            public_key.verify(signature, data)
+            return True
+        except InvalidSignature:
+            return False
+
+
+class EdDSAAlgorithm(PureSignatureAlgorithm[OKPKey]):
     """Base class of the EdDSA algorithms (Edwards-curve Digital Signature Algorithm)."""
 
     key_type = OKPKey
@@ -253,24 +274,8 @@ class EdDSAAlgorithm(BaseJWSAlgorithm[OKPKey]):
     def _explain_misfit(self, key: OKPKey) -> str:
         return f"Key with the curve {key.curve_name} cannot be used with {self.name}"
 
-    def sign(self, data: bytes, key: OKPKey) -> bytes:
-        self.check_key_use(key, "sign")
 
-        private_key = key._get_private_key_obj()
-        return private_key.sign(data)
-
-    def verify(self, data: bytes, signature: bytes, key: OKPKey) -> bool:
-        self.check_key_use(key, "verify")
-
-        public_key = key._get_public_key_obj()
-        try:
-            public_key.verify(signature, data)
-            return True
-        except InvalidSignature:
-            return False
-
-
-class MLDSAAlgorithm(BaseJWSAlgorithm[AKPKey]):
+class MLDSAAlgorithm(PureSignatureAlgorithm[AKPKey]):
     """Base class of the ML-DSA algorithms (Module-Lattice-Based Digital Signature Algorithm).
 
     RFC 9964 asks for an empty context, which is the default one of cryptography.
@@ -285,23 +290,8 @@ class MLDSAAlgorithm(BaseJWSAlgorithm[AKPKey]):
         )
 
     def _explain_misfit(self, key: AKPKey) -> str:
-        return f"Key for {key.usable_algorithms[0]} cannot be used with {self.name}"
-
-    def sign(self, data: bytes, key: AKPKey) -> bytes:
-        self.check_key_use(key, "sign")
-
-        private_key = key._get_private_key_obj()
-        return private_key.sign(data)
-
-    def verify(self, data: bytes, signature: bytes, key: AKPKey) -> bool:
-        self.check_key_use(key, "verify")
-
-        public_key = key._get_public_key_obj()
-        try:
-            public_key.verify(signature, data)
-            return True
-        except InvalidSignature:
-            return False
+        algorithm = ", ".join(key.usable_algorithms) or "no algorithm"
+        return f"Key for {algorithm} cannot be used with {self.name}"
 
 
 class HS256Algorithm(HMACAlgorithm):

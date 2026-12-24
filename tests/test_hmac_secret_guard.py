@@ -6,6 +6,7 @@ import secrets
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from cryptography import x509
@@ -18,6 +19,7 @@ from superjwt.exceptions import InvalidKeyError
 from superjwt.utils import urlsafe_b64encode
 
 
+VECTORS = Path(__file__).parent / "vectors"
 DER = serialization.Encoding.DER
 SPKI = serialization.PublicFormat.SubjectPublicKeyInfo
 
@@ -104,6 +106,23 @@ def test_ml_dsa_public_key_alone(name: str):
     refuse(raw)
     refuse(urlsafe_b64encode(raw))
     refuse(base64.b64encode(raw) + b"\n")
+
+
+def test_long_secrets_are_accepted():
+    """A text, or another size, is not an ML-DSA public key."""
+    for size in (1312, 1952, 2592):
+        for secret in (b"\xaa" * (size - 1), b"\xaa" * (size + 1), b"a?" * (size // 2)):
+            assert OctKey.import_key(secret).private_key == secret
+        assert len(OctKey.generate(size // 2).private_key) == size
+
+
+@pytest.mark.parametrize("name", ["openssl_ml_dsa_44", "openssl_ml_dsa_44_seed"])
+def test_ml_dsa_private_key_of_openssl(name: str):
+    """In both forms, also in the one that cryptography does not read."""
+    pem = (VECTORS / f"{name}.pem").read_bytes()
+    body = b"".join(pem.splitlines()[1:-1])
+    for data in (pem, body, base64.b64decode(body), base64.b64encode(pem)):
+        refuse(data)
 
 
 def certificate_request() -> bytes:

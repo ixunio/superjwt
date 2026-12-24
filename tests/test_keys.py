@@ -5,7 +5,7 @@ from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 
-from superjwt import AKPKey, Alg, ECKey, OctKey, OKPKey, RSAKey, encode
+from superjwt import AKPKey, Alg, ECKey, OctKey, OKPKey, RSAKey, encode, export_jwk
 from superjwt.algorithms import ECDSAAlgorithm, HMACAlgorithm
 from superjwt.exceptions import InvalidKeyError, SuperJWTError
 
@@ -1115,7 +1115,9 @@ def test_every_fault_of_a_key_is_an_invalid_key_error(ec_p256_key_pair):
         (lambda: ECKey.generate(None), "curve must be"),
         (lambda: OKPKey.generate("X25519"), "Unsupported OKP"),
         (lambda: AKPKey.generate("ML-DSA-128"), "Unsupported AKP"),
-        (lambda: AKPKey.generate(None), "Unsupported AKP"),
+        (lambda: AKPKey.generate(["ML-DSA-65"]), "Unsupported AKP"),
+        (lambda: Alg.ML_DSA_65.get_instance().sign(b"", AKPKey()), "no algorithm"),
+        (lambda: export_jwk(AKPKey()), "not have a public"),
     ):
         with pytest.raises(InvalidKeyError, match=message):
             use()

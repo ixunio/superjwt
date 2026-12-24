@@ -14,7 +14,10 @@ BLANKS = b"\xef\xbb\xbf \t\r\n\v\f\x00"
 _AROUND_A_KEY = BLANKS + b"\"'" + b"\xff\xfe"  # quotes, and the byte order mark of UTF-16
 
 # the size of an ML-DSA public key alone, the 'pub' of a JWK. No secret needs to be that long
-ML_DSA_PUBLIC_KEY_BYTES = (1312, 1952, 2592)
+_ML_DSA_PUBLIC_KEY_BYTES = (1312, 1952, 2592)
+
+# what the identifier of an ML-DSA algorithm starts with, in a key in DER format
+_ML_DSA_IDENTIFIER = bytes.fromhex("06096086480165030403")
 
 
 def describe_key(secret: bytes) -> str | None:
@@ -27,7 +30,7 @@ def describe_key(secret: bytes) -> str | None:
     for reading in _get_readings(secret):
         if is_pem_format(reading) or is_ssh_key(reading) or is_der_key(reading):
             return "an asymmetric key or x509 certificate"
-        if len(reading) in ML_DSA_PUBLIC_KEY_BYTES:
+        if len(reading) in _ML_DSA_PUBLIC_KEY_BYTES and not reading.isascii():
             return "as long as an ML-DSA public key"
         if is_jwk_format(reading):
             return "the JSON text of a JWK or of a set of JWKs"
@@ -110,6 +113,9 @@ def is_der_key(data: bytes) -> bool:
     if len(data) < header + length:  # most secrets that start with a "0"
         return False
     data = data[: header + length]
+    # cryptography does not read the private keys that OpenSSL writes by default
+    if _ML_DSA_IDENTIFIER in data[:32]:
+        return True
 
     from cryptography import x509  # slow to import
 

@@ -372,7 +372,7 @@ openssl pkey -pubout -in private_key_ed25519.pem -out public_key_ed25519.pem
 
 #### Algorithm Key Pair (ML-DSA)
 
-Compatible with these signature algorithms, which resist quantum computers: `ML-DSA-44`, `ML-DSA-65`, and `ML-DSA-87`. Choose `ML-DSA-65` for a new key, see [why](./jwt/signing-algorithms.md#ml-dsa).
+Compatible with these signature algorithms, which resist quantum computers: `ML-DSA-44`, `ML-DSA-65`, and `ML-DSA-87`. Choose `ML-DSA-65` for a new key, see [why](./jwt/signing-algorithms.md#ml-dsa). In Python, it is `Alg.ML_DSA_65`, as a name cannot have a `-`. As a text, it is always `"ML-DSA-65"`.
 
 /// details | View code
     type: example

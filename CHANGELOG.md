@@ -8,7 +8,7 @@
 
 ### Security (🔒)
 
-- An ML-DSA public key is refused as an HMAC secret, also in the format of OpenSSH, which 0.9.0 accepts
+- An ML-DSA key is refused as an HMAC secret. Version 0.9.0 accepts some of them: a public key in the format of OpenSSH, or alone as in a JWK, and a private key made by OpenSSL, without its PEM markers
 
 ### Changes (♻️)
 

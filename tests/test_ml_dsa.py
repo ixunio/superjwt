@@ -1,20 +1,16 @@
 """ML-DSA keys and tokens (FIPS 204, RFC 9964). The vectors are in test_ml_dsa_vectors.py."""
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 from cryptography.exceptions import UnsupportedAlgorithm
-from cryptography.hazmat.backends.openssl.backend import backend
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import mldsa
 
 from superjwt import (
     AKPKey,
     Alg,
     ECKey,
     KeySet,
-    OctKey,
     OKPKey,
     Validation,
     decode,
@@ -32,6 +28,7 @@ from superjwt.exceptions import (
     SignatureVerificationError,
     SuperJWTError,
 )
+from superjwt.keys import ML_DSA_SIZES, write_public_pem
 from superjwt.utils import urlsafe_b64decode, urlsafe_b64encode
 
 from .tokens import forge
@@ -47,13 +44,6 @@ SIZES = [
     (Alg.ML_DSA_65, 1952, 3309),
     (Alg.ML_DSA_87, 2592, 4627),
 ]
-
-
-def write_public_pem(key: Any) -> bytes:
-    pem: bytes = key.public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-    )
-    return pem
 
 
 class TestTokens:
@@ -106,13 +96,12 @@ class TestTokens:
 
     def test_detached_payload(self):
         token = encode(CLAIMS, KEY, Alg.ML_DSA_65, detach_payload=True)
-        for payload, is_valid in ((b'{"sub":"me"}', True), (b'{"sub":"you"}', False)):
-            if is_valid:
-                claims = decode(token, KEY, "ML-DSA-65", with_detached_payload=payload)
-                assert claims.sub == "me"
-            else:
-                with pytest.raises(SignatureVerificationError):
-                    decode(token, KEY, "ML-DSA-65", with_detached_payload=payload)
+        payload = b'{"sub":"me"}'
+        claims = decode(token, KEY, Alg.ML_DSA_65, with_detached_payload=payload)
+        assert claims.sub == "me"
+        with pytest.raises(SignatureVerificationError):
+            other = b'{"sub":"you"}'
+            decode(token, KEY, Alg.ML_DSA_65, with_detached_payload=other)
 
 
 class TestKeyConfusion:
@@ -173,8 +162,11 @@ class TestKeyConfusion:
         for key in (KEY.get_public_key(), import_jwk(export_jwk(KEY))):
             with pytest.raises(InvalidKeyError, match="not have a private part"):
                 encode(CLAIMS, key, Alg.ML_DSA_65)
-        with pytest.raises(InvalidKeyError, match="Unable to parse AKP private key"):
+        with pytest.raises(
+            InvalidKeyError, match="Unable to parse AKP private"
+        ) as caught:
             encode(CLAIMS, KEY.public_key, Alg.ML_DSA_65)
+        assert "OpenSSL" not in str(caught.value)
 
 
 class TestKeys:
@@ -198,18 +190,11 @@ class TestKeys:
             AKPKey.import_key(pem)
         assert "OpenSSL" not in str(caught.value)
 
-    @pytest.mark.parametrize("start", [bytes(32), b"\x01" * 32])
-    @pytest.mark.parametrize(
-        ("alg", "public_key_type"),
-        [
-            (Alg.ML_DSA_44, mldsa.MLDSA44PublicKey),
-            (Alg.ML_DSA_65, mldsa.MLDSA65PublicKey),
-            (Alg.ML_DSA_87, mldsa.MLDSA87PublicKey),
-        ],
-    )
-    def test_public_key_made_of_zeros(self, alg, public_key_type, start):
-        size = dict((name, size) for name, size, _ in SIZES)[alg]
-        raw = start + bytes(size - 32)
+    @pytest.mark.parametrize("start", [bytes(32), b"\x01" * 32], ids=["0", "1"])
+    @pytest.mark.parametrize(("alg", "public_size", "_"), SIZES)
+    def test_public_key_made_of_zeros(self, alg, public_size, _, start):
+        raw = start + bytes(public_size - 32)
+        public_key_type = ML_DSA_SIZES[alg].public_key_type
         pem = write_public_pem(public_key_type.from_public_bytes(raw))
         for allow_weak in (False, True):
             with pytest.raises(InvalidKeyError, match="made of zeros"):
@@ -235,9 +220,13 @@ class TestOldOpenSSL:
 
     @pytest.fixture(autouse=True)
     def without_ml_dsa(self, monkeypatch):
-        monkeypatch.setattr(type(backend), "mldsa_supported", lambda self: False)
-        with pytest.raises(UnsupportedAlgorithm):
-            mldsa.MLDSA65PrivateKey.generate()
+        def refuse(*args):
+            raise UnsupportedAlgorithm("ML-DSA is not supported by this backend.")
+
+        for private_key_type, public_key_type, _ in ML_DSA_SIZES.values():
+            monkeypatch.setattr(private_key_type, "generate", refuse)
+            monkeypatch.setattr(private_key_type, "from_seed_bytes", refuse)
+            monkeypatch.setattr(public_key_type, "from_public_bytes", refuse)
 
     def test_generate(self):
         for generate in (AKPKey.generate, Alg.ML_DSA_65.get_instance().generate_key):
@@ -260,9 +249,3 @@ class TestOldOpenSSL:
         assert kid == "b"
         assert "The installed version of cryptography cannot use this JWK" in reason
         assert decode_with_key_set(encode(CLAIMS, key, "ES256"), key_set).sub == "me"
-
-
-def test_secrets_are_not_as_long_as_a_public_key():
-    """Only the exact sizes are refused."""
-    for size in (1311, 1313, 1951, 1953, 2591, 2593):
-        assert OctKey.import_key(b"\xaa" * size).private_key == b"\xaa" * size

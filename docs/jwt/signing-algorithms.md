@@ -142,9 +142,9 @@ With a few claims, a token has 300 characters with `ES384`, but **3400 with `ML-
 | Where | Usual limit | What fits |
 |---|---|---|
 | A [cookie](https://www.rfc-editor.org/rfc/rfc6265#section-6.1) | 4096 bytes, with its name and attributes | Only `ML-DSA-44`, with few claims |
-| A header, with [nginx](https://nginx.org/en/docs/http/ngx_http_core_module.html#large_client_header_buffers) or [Apache](https://httpd.apache.org/docs/current/mod/core.html#limitrequestfieldsize) | 8 KB for each header | One token of any size, with few claims |
-| All the headers, with [Node.js](https://nodejs.org/api/cli.html#--max-http-header-sizesize) or [Uvicorn](https://uvicorn.dev/settings/) (`h11`) | 16 KB together | One token of any size, but not always two |
-| SuperJWT | 16 KB for each token, see [`set_max_token_bytes()`](../user-guide.md#token-size-limits) | One token of any size |
+| A header, with [nginx](https://nginx.org/en/docs/http/ngx_http_core_module.html#large_client_header_buffers) or [Apache](https://httpd.apache.org/docs/current/mod/core.html#limitrequestfieldsize) | 8 KB for each header | One token, even with `ML-DSA-87` and a few claims |
+| All the headers, with [Node.js](https://nodejs.org/api/cli.html#--max-http-header-sizesize) or [Uvicorn](https://uvicorn.dev/settings/) (`h11`) | 16 KB together | One token, but not always two |
+| SuperJWT | 16 KB for each token, see [`set_max_token_bytes()`](../user-guide.md#token-size-limits) | All three algorithms |
 
 A browser ignores a cookie that is too long, without any error. A server refuses a header that is too long, often with the status `431` or `400`.
 

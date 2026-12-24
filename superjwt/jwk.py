@@ -290,11 +290,8 @@ def _public_members(key: Key) -> dict[str, Any]:
             "x": _encode(key._get_or_derive_public_key_obj().public_bytes_raw()),
         }
     if isinstance(key, AKPKey):
-        return {
-            "kty": "AKP",
-            "alg": key.usable_algorithms[0],
-            "pub": _encode(key._get_or_derive_public_key_obj().public_bytes_raw()),
-        }
+        pub = key._get_or_derive_public_key_obj().public_bytes_raw()
+        return {"kty": "AKP", "alg": key.usable_algorithms[0], "pub": _encode(pub)}
     raise InvalidKeyError("An HMAC secret has no public part")
 
 

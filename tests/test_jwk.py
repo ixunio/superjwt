@@ -176,6 +176,18 @@ class TestRoundTrip:
         jwk = {**public_jwk(Alg.ES256), "x5c": ["anything"], "issuer": 1, "iat": None}
         assert export_jwk(import_jwk(jwk)) == public_jwk(Alg.ES256)
 
+    def test_private_members_of_another_type_are_ignored(self):
+        for alg, others in (
+            (Alg.RS256, {"k": "AA", "priv": "AA"}),
+            (Alg.ES256, {"k": "AA", "priv": "AA", "p": "AA"}),
+            (Alg.Ed25519, {"k": "AA", "priv": "AA"}),
+            (Alg.ML_DSA_65, {"k": "AA", "d": "AA"}),
+        ):
+            jwk = private_jwk(alg)
+            assert export_jwk(import_jwk({**jwk, **others}), private=True) == jwk
+        d_only = without(private_jwk(Alg.RS256), "p", "q", "dp", "dq", "qi")
+        assert import_jwk({**d_only, "k": "AA"}).usable_algorithms
+
     def test_any_mapping_is_read(self):
         jwk = MappingProxyType(public_jwk(Alg.ES256))
         assert export_jwk(import_jwk(jwk)) == jwk

@@ -735,7 +735,7 @@ class AKPKey(AsymmetricKey[MLDSAPrivateKey, MLDSAPublicKey]):
 
     name = "AKP"
     description = "Algorithm Key Pair for ML-DSA algorithms"
-    algorithms = ("ML-DSA-44", "ML-DSA-65", "ML-DSA-87")
+    algorithms = tuple(ML_DSA_SIZES)
     _private_key_types = tuple(size.private_key_type for size in ML_DSA_SIZES.values())
     _public_key_types = tuple(size.public_key_type for size in ML_DSA_SIZES.values())
 
@@ -757,10 +757,10 @@ class AKPKey(AsymmetricKey[MLDSAPrivateKey, MLDSAPublicKey]):
             algorithm: The algorithm of the key: "ML-DSA-44", "ML-DSA-65" or "ML-DSA-87".
                        A larger one is stronger, and makes longer tokens.
         """
-        if algorithm not in ML_DSA_SIZES:
+        if algorithm not in cls.algorithms:
             raise InvalidKeyError(
                 f"Unsupported AKP algorithm: {algorithm}. "
-                f"Supported algorithms: {', '.join(ML_DSA_SIZES)}"
+                f"Supported algorithms: {', '.join(cls.algorithms)}"
             )
         try:
             private_key_obj = ML_DSA_SIZES[algorithm].private_key_type.generate()
@@ -776,7 +776,7 @@ class AKPKey(AsymmetricKey[MLDSAPrivateKey, MLDSAPublicKey]):
         try:
             return super()._load_pem_private_key(private_key)
         except InvalidKeyError as e:
-            if not isinstance(e.__cause__, ValueError):
+            if not isinstance(e.__cause__, ValueError) or b"PRIVATE" not in private_key:
                 raise
             # by default, OpenSSL writes the seed of the key and also what it computes from
             # it, which cryptography does not read

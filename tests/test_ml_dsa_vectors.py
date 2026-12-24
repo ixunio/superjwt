@@ -6,11 +6,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from cryptography.hazmat.primitives.asymmetric import mldsa
 
 from superjwt import (
     AKPKey,
-    Alg,
     KeySet,
     Validation,
     decode,
@@ -28,12 +26,12 @@ from superjwt.exceptions import (
     SignatureVerificationError,
     SuperJWTError,
 )
+from superjwt.keys import ML_DSA_SIZES
 from superjwt.utils import urlsafe_b64decode
 
 
 PATH = Path(__file__).parent / "vectors" / "ml_dsa_jose.json"
 VECTORS = {vector["id"]: vector for vector in json.loads(PATH.read_text())["vectors"]}
-ML_DSA = ("ML-DSA-44", "ML-DSA-65", "ML-DSA-87")
 
 # why each kind of token and key is refused: not for another reason than its fault
 REASONS: dict[str, tuple[type[SuperJWTError], str]] = {
@@ -112,7 +110,7 @@ def select(operation: str, *, refused: bool) -> list[Any]:
 
 
 def read_published_key(jwk: dict[str, Any]) -> KeySet:
-    return KeySet.from_jwks({"keys": [jwk]}, ML_DSA)
+    return KeySet.from_jwks({"keys": [jwk]}, AKPKey.algorithms)
 
 
 def check_no_secret(jwk: dict[str, Any], *shown: object) -> None:
@@ -228,14 +226,6 @@ def test_signature_is_verified_by_cryptography(vector):
     assert json.loads(urlsafe_b64decode(headers))["alg"] == jwk["alg"]
     assert json.loads(urlsafe_b64decode(signed_payload)) == json.loads(payload)
 
-    public_key_type = {
-        "ML-DSA-44": mldsa.MLDSA44PublicKey,
-        "ML-DSA-65": mldsa.MLDSA65PublicKey,
-        "ML-DSA-87": mldsa.MLDSA87PublicKey,
-    }[jwk["alg"]]
+    public_key_type = ML_DSA_SIZES[jwk["alg"]].public_key_type
     public_key = public_key_type.from_public_bytes(urlsafe_b64decode(jwk["pub"].encode()))
     public_key.verify(urlsafe_b64decode(signature), signing_input, context=b"")
-
-
-def test_every_algorithm_of_the_vectors_is_supported():
-    assert set(ML_DSA) == {alg.value for alg in Alg if alg.name.startswith("ML_DSA")}
