@@ -22,7 +22,7 @@ These are the JWS signature algorithms that can be used to sign and verify a JWT
 | `Ed448`<br><small>EdDSA using Ed448 curve</small> | `OKP`<br><small>Octet Key Pair</small> | `OKPKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 9864](https://datatracker.ietf.org/doc/html/rfc9864) |
 
 /// tip | Which algorithm to choose?
-TL;DR: use `ES384` for asymmetric, `HS256` for symmetric!
+TL;DR: use `HS256` for symmetric, and `ES384` for asymmetric, or the faster `Ed448` if every application that verifies your tokens supports it!
 
 See [Which Algorithm to Choose](./jwt/signing-algorithms.md#which-algorithm-to-choose)
 ///
@@ -317,32 +317,11 @@ openssl pkey -pubout -in private_key_p521.pem -out public_key_p521.pem
 
 #### Octet Key Pair (EdDSA)
 
-Compatible with these EdDSA signature algorithms: `Ed25519` and `Ed448`.
+Compatible with these EdDSA signature algorithms: `Ed25519` and `Ed448`. Choose `Ed448` for a new key, see [why](./jwt/signing-algorithms.md#eddsa).
 
 /// details | View code
     type: example
 
-/// tab | Ed25519
-```python title="with Python"
-from superjwt import Alg
-
-jws_alg = Alg.Ed25519.get_instance()
-key = jws_alg.generate_key()
-
-print(key.private_key)
-#> b'-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2...tRRQq/r9bcmGe2ODBBz\n-----END PRIVATE KEY-----\n'
-
-print(key.public_key)
-#> b'-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwA...aL4MNzotMRLDwHw=\n-----END PUBLIC KEY-----\n'
-```
-```bash title="with Bash"
-# generate an Ed25519 private key
-openssl genpkey -algorithm ED25519 -out private_key_ed25519.pem
-
-# generate the public key
-openssl pkey -pubout -in private_key_ed25519.pem -out public_key_ed25519.pem
-```
-///
 /// tab | Ed448
 ```python title="with Python"
 from superjwt import Alg
@@ -362,6 +341,27 @@ openssl genpkey -algorithm ED448 -out private_key_ed448.pem
 
 # generate the public key
 openssl pkey -pubout -in private_key_ed448.pem -out public_key_ed448.pem
+```
+///
+/// tab | Ed25519
+```python title="with Python"
+from superjwt import Alg
+
+jws_alg = Alg.Ed25519.get_instance()
+key = jws_alg.generate_key()
+
+print(key.private_key)
+#> b'-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2...tRRQq/r9bcmGe2ODBBz\n-----END PRIVATE KEY-----\n'
+
+print(key.public_key)
+#> b'-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwA...aL4MNzotMRLDwHw=\n-----END PUBLIC KEY-----\n'
+```
+```bash title="with Bash"
+# generate an Ed25519 private key
+openssl genpkey -algorithm ED25519 -out private_key_ed25519.pem
+
+# generate the public key
+openssl pkey -pubout -in private_key_ed25519.pem -out public_key_ed25519.pem
 ```
 ///
 

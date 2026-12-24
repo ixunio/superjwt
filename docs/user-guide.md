@@ -1383,9 +1383,9 @@ from superjwt import Alg, OKPKey, decode, encode
 
 key = OKPKey.import_key(Path("private-key.pem").read_bytes())
 
-compact = encode({"sub": "user123"}, key, Alg.Ed25519)
+compact = encode({"sub": "user123"}, key, Alg.Ed448)
 
-decoded = decode(compact, key, Alg.Ed25519)  # (1)
+decoded = decode(compact, key, Alg.Ed448)  # (1)
 ```
 
 1. When importing a private key, the public key is derived automatically. You can then use this key instance for both encoding and decoding.
@@ -1431,7 +1431,7 @@ from superjwt import Alg, OKPKey, decode
 
 key = OKPKey.import_public_key(Path("public-key.pem").read_bytes())
 
-decoded = decode(compact, key, Alg.Ed25519)  # (1)
+decoded = decode(compact, key, Alg.Ed448)  # (1)
 ```
 
 1. A public key can only verify a token, not create one.

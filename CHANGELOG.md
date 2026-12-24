@@ -8,7 +8,7 @@
 
 ### Documentation (📖)
 
-- `ES384` is the algorithm to choose for a new asymmetric key, instead of `Ed25519` or `ES256`. Nothing changes for the keys that you have: see [why](https://ixunio.github.io/superjwt/latest/jwt/signing-algorithms/#curves-of-256-bits)
+- `ES384` is the algorithm to choose for a new asymmetric key, instead of `Ed25519` or `ES256`, or `Ed448` if every application that verifies your tokens supports it. Nothing changes for the keys that you have: see [why](https://ixunio.github.io/superjwt/latest/jwt/signing-algorithms/#curves-of-256-bits)
 - The page about the [signing algorithms](https://ixunio.github.io/superjwt/latest/jwt/signing-algorithms/) is rewritten: shorter, with measured sizes and times, and what quantum computers change
 
 ## v0.9.0 (2026-12-23)

@@ -16,6 +16,7 @@ There are two kinds of algorithms:
 |---|---|---|
 | The application that signs them, or a few services that you fully trust | `HS256` | The simplest and the fastest, with the shortest tokens |
 | Other services, or other companies | `ES384` | They only have the public key, so they cannot make a token |
+| The same, when all of them use SuperJWT or a library that supports `Ed448` | `Ed448` | Tokens are verified twice as fast as with `ES384`, and the curve is larger |
 | A system that does not support `ES384` | `RS256`, with a key of 3072 bits | Supported almost everywhere |
 
 When you verify the tokens of an identity provider, use the algorithm that it chose: see [The Published Keys of an Identity Provider](../algorithms.md#the-published-keys-of-an-identity-provider).
@@ -79,8 +80,9 @@ Only the application that signs has the private key. You can give the public key
 | `Ed25519` | 255 bits, so among the [curves of 256 bits](#curves-of-256-bits) |
 | `Ed448` | 448 bits |
 
+- `Ed448` verifies a token [twice as fast](#sizes-and-speed) as `ES384`, with a larger curve. Choose it if you decide which library verifies your tokens.
 - A signature does not need a random number, unlike with ECDSA.
-- Fewer libraries and identity providers support these algorithms.
+- Few libraries support `Ed448` under this name. In December 2026, `joserfc` and `jwcrypto` read these tokens, but `PyJWT`, `python-jose` and the JavaScript library `jose` do not. All of them read `ES384`.
 - `EdDSA` is the former name of both ([RFC 9864](https://www.rfc-editor.org/rfc/rfc9864)). SuperJWT refuses a token that uses it.
 
 ---
@@ -95,7 +97,7 @@ For a new key, choose `ES384` rather than `ES256`, `ES256K` or `Ed25519`. In Dec
 
 This is a precaution: the BSI sees no acute danger, and Google and Cloudflare are replacing website certificates, not tokens. **You can keep the keys that you have.** SuperJWT signs and verifies with these algorithms without any warning, and many identity providers use them.
 
-`Ed448` is not concerned, as its curve is larger. Choose it if every application that verifies your tokens supports it, which is less common than for `ES384`.
+`Ed448` is not concerned, as its curve is larger: it is a [good choice](#eddsa) too, if every application that verifies your tokens supports it.
 
 ---
 
