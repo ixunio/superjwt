@@ -5,6 +5,7 @@ means that the signature was accepted, as nothing is read from a payload before 
 """
 
 import json
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -51,12 +52,18 @@ def load() -> list[Any]:
     return cases
 
 
+@cache
+def read_keys(text: str) -> KeySet:
+    """Read the keys of a group, once for all its tokens: an RSA private key takes time."""
+    keys = json.loads(text)
+    return KeySet([import_jwk(jwk) for jwk in keys.get("keys", [keys])])
+
+
 def is_signature_accepted(keys: dict[str, Any], token: str) -> bool:
     try:
-        key_set = KeySet([import_jwk(jwk) for jwk in keys.get("keys", [keys])])
         decode_with_key_set(
             token,
-            key_set,
+            read_keys(json.dumps(keys)),
             validation=Validation.DISABLE,
             headers_validation=Validation.DISABLE,
         )

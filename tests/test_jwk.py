@@ -36,7 +36,12 @@ from superjwt.utils import urlsafe_b64decode, urlsafe_b64encode
 # the examples of RFC 7515, RFC 7517, RFC 7638 and RFC 8037
 RFC = json.loads((Path(__file__).parent / "vectors" / "rfc_keys.json").read_text())
 
-KEYS = {alg: alg.get_instance().generate_key() for alg in Alg if alg != Alg.EdDSA}
+RSA_KEY = RSAKey.generate(2048)  # a single one for all the algorithms: it takes time
+KEYS = {
+    alg: RSA_KEY if alg.value in RSAKey.algorithms else alg.get_instance().generate_key()
+    for alg in Alg
+    if alg != Alg.EdDSA
+}
 ALGORITHMS = [pytest.param(alg, id=alg.value) for alg in KEYS]
 ASYMMETRIC = [pytest.param(alg, id=alg.value) for alg in KEYS if alg.value[:2] != "HS"]
 ONE_OF_EACH_CURVE = [Alg.ES256, Alg.ES256K, Alg.ES384, Alg.ES512, Alg.Ed25519, Alg.Ed448]
