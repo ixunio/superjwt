@@ -116,7 +116,9 @@ For a new key, choose `ES384` rather than `ES256`, `ES256K` or `Ed25519`. In Dec
 
 This is a precaution: the BSI sees no acute danger, and Google and Cloudflare are replacing website certificates, not tokens. **You can keep the keys that you have.** SuperJWT signs and verifies with these algorithms without any warning, and many identity providers use them.
 
-`Ed448` is not concerned, as its curve is larger: it is a [good choice](#eddsa) too, if every application that verifies your tokens supports it.
+`Ed448` has a larger curve, so it is a [good choice](#eddsa) too, if every application that verifies your tokens supports it.
+
+**In theory, all elliptic curves are concerned, including the ones of `ES384` and `Ed448`.** The larger the curve, the better, but none is a lasting answer. The BSI also says that, if recent research is confirmed and improved, even curves of 384 bits could fall below the security level that it aims for. What replaces them all is [ML-DSA](#ml-dsa).
 
 ---
 
