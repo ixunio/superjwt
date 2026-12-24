@@ -959,7 +959,7 @@
 <li>Check that the <code>alg</code> of the header is this algorithm, and refuse the token otherwise.</li>
 <li>Verify the signature over <code>encoded_header.encoded_payload</code>, exactly as it was received:</li>
 <li>With HMAC, compute the signature again with the secret, and compare the two in constant time.</li>
-<li>With RSA, ECDSA and EdDSA, verify it with the public key.</li>
+<li>With RSA, ECDSA, EdDSA and ML-DSA, verify it with the public key.</li>
 <li>Only then decode the payload, and check its claims: is the token expired, does it come from
    the expected issuer, is it meant for this application?</li>
 </ol>
@@ -997,6 +997,7 @@ secret, and so to accept a forged token. This is why <code>decode()</code> alway
 <li><strong>HTTP-only cookies</strong> reduce exposure to XSS (but you must handle CSRF).</li>
 <li><strong>Web storage</strong> (localStorage/sessionStorage) is easier but exposes tokens to XSS.</li>
 </ul>
+<p>A cookie has 4096 bytes at most, and servers limit the size of the headers: see <a href="../signing-algorithms/#long-tokens-in-headers-and-cookies">Long Tokens in Headers and Cookies</a>.</p>
 <hr/>
 <h2 id="base64url-encoding">Base64URL Encoding<a class="headerlink" href="#base64url-encoding" title="Permanent link">¶</a></h2>
 <p>JWT uses <strong>Base64URL encoding</strong> (not standard Base64) which is URL-safe:</p>

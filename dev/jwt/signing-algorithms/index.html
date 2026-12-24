@@ -865,6 +865,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#ml-dsa" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ML-DSA
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -886,6 +897,17 @@
     <span class="md-ellipsis">
       
         Quantum Computers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#long-tokens-in-headers-and-cookies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Long Tokens in Headers and Cookies
       
     </span>
   </a>
@@ -1250,6 +1272,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#ml-dsa" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ML-DSA
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1271,6 +1304,17 @@
     <span class="md-ellipsis">
       
         Quantum Computers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#long-tokens-in-headers-and-cookies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Long Tokens in Headers and Cookies
       
     </span>
   </a>
@@ -1324,7 +1368,7 @@
 <p>There are two kinds of algorithms:</p>
 <ul>
 <li><strong>Symmetric</strong> (HMAC): the same secret signs and verifies.</li>
-<li><strong>Asymmetric</strong> (RSA, ECDSA, EdDSA): a private key signs, and a public key verifies.</li>
+<li><strong>Asymmetric</strong> (RSA, ECDSA, EdDSA, ML-DSA): a private key signs, and a public key verifies.</li>
 </ul>
 <hr />
 <h2 id="which-algorithm-to-choose">Which Algorithm to Choose<a class="headerlink" href="#which-algorithm-to-choose" title="Permanent link">&para;</a></h2>
@@ -1356,6 +1400,11 @@
 <td>A system that does not support <code>ES384</code></td>
 <td><code>RS256</code>, with a key of 3072 bits</td>
 <td>Supported almost everywhere</td>
+</tr>
+<tr>
+<td>Applications that must already resist <a href="#quantum-computers">quantum computers</a></td>
+<td><code>ML-DSA-65</code></td>
+<td>But a token has 4600 characters: read <a href="#long-tokens-in-headers-and-cookies">Long Tokens</a> first</td>
 </tr>
 </tbody>
 </table>
@@ -1489,6 +1538,46 @@
 <li>Few libraries support <code>Ed448</code> under this name. In December 2026, <code>joserfc</code> and <code>jwcrypto</code> read these tokens, but <code>PyJWT</code>, <code>python-jose</code> and the JavaScript library <code>jose</code> do not. All of them read <code>ES384</code>.</li>
 <li><code>EdDSA</code> is the former name of both (<a href="https://www.rfc-editor.org/rfc/rfc9864">RFC 9864</a>). SuperJWT refuses a token that uses it.</li>
 </ul>
+<h3 id="ml-dsa">ML-DSA<a class="headerlink" href="#ml-dsa" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>Public key</th>
+<th>Signature</th>
+<th><a href="https://csrc.nist.gov/pubs/fips/204/final">Security category</a></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ML-DSA-44</code></td>
+<td>1312 bytes</td>
+<td>2420 bytes</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>ML-DSA-65</code></td>
+<td>1952 bytes</td>
+<td>3309 bytes</td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>ML-DSA-87</code></td>
+<td>2592 bytes</td>
+<td>4627 bytes</td>
+<td>5, the highest</td>
+</tr>
+</tbody>
+</table>
+<p>These algorithms resist <a href="#quantum-computers">quantum computers</a> (<a href="https://www.rfc-editor.org/rfc/rfc9964">RFC 9964</a>). They are fast, but their tokens are <a href="#long-tokens-in-headers-and-cookies">long</a>.</p>
+<ul>
+<li><strong>Choose <code>ML-DSA-65</code></strong>, the default of <code>AKPKey.generate()</code>.</li>
+<li><code>ML-DSA-44</code> has the shortest tokens, the only ones that fit in a cookie.</li>
+<li><code>ML-DSA-87</code> is for rules that ask for the highest category, such as the American ones for national security systems (CNSA 2.0).</li>
+<li>Few libraries support them. In December 2026, <code>jwcrypto</code> and the JavaScript library <code>jose</code> read these tokens, but <code>PyJWT</code> and <code>joserfc</code> do not yet.</li>
+<li>They are recent. The German and French cybersecurity agencies (BSI and ANSSI) ask to sign with a classic algorithm as well, so that a token stays safe if a fault is found in one of the two. The way to do it in a token is still <a href="https://datatracker.ietf.org/doc/draft-ietf-jose-pq-composite-sigs/">a draft</a>, so SuperJWT does not have it.</li>
+</ul>
+<p>To make a key, see <a href="../../algorithms/#algorithm-key-pair-ml-dsa">Algorithm Key Pair</a>.</p>
 <hr />
 <h2 id="curves-of-256-bits">Curves of 256 Bits<a class="headerlink" href="#curves-of-256-bits" title="Permanent link">&para;</a></h2>
 <p>For a new key, choose <code>ES384</code> rather than <code>ES256</code>, <code>ES256K</code> or <code>Ed25519</code>. In December 2026, larger curves became the advice wherever post-quantum cryptography cannot be used yet:</p>
@@ -1505,9 +1594,78 @@
 <ul>
 <li><strong>HMAC is not concerned.</strong> You can keep <code>HS256</code>, <code>HS384</code> and <code>HS512</code>.</li>
 <li><strong>RSA, ECDSA and EdDSA will all have to be replaced</strong>, whatever the size of the key. The American standards institute (NIST) <a href="https://csrc.nist.gov/pubs/ir/8547/final">plans</a> to deprecate them after 2030 and to disallow them after 2035, and <a href="https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security">has announced</a> an earlier timeline.</li>
-<li><strong>ML-DSA will replace them</strong> for tokens (<a href="https://www.rfc-editor.org/rfc/rfc9964">RFC 9964</a>). Its signatures are long: a token has more than 3000 characters. SuperJWT does not support it yet.</li>
+<li><strong><a href="#ml-dsa">ML-DSA</a> replaces them.</strong> SuperJWT supports it.</li>
 </ul>
-<p>To be ready, give a name to your keys and verify with a <a href="../../algorithms/#key-sets-and-key-rotation">key set</a>: you can then change the algorithm without refusing the tokens that are still valid.</p>
+<p>Whoever finds a private key can only use it as long as you accept its tokens. So nothing that is signed today is at risk later, and you can keep your algorithm for now, unless you must follow rules that say otherwise. But be ready:</p>
+<ol>
+<li>Give a name to your keys and verify with a <a href="../../algorithms/#key-sets-and-key-rotation">key set</a>. You can then add an ML-DSA key, sign with it, and remove the former key when its last token has expired.</li>
+<li>Check that everything between your applications accepts <a href="#long-tokens-in-headers-and-cookies">long tokens</a>.</li>
+</ol>
+<hr />
+<h2 id="long-tokens-in-headers-and-cookies">Long Tokens in Headers and Cookies<a class="headerlink" href="#long-tokens-in-headers-and-cookies" title="Permanent link">&para;</a></h2>
+<p>With a few claims, a token has 300 characters with <code>ES384</code>, but <strong>3400 with <code>ML-DSA-44</code>, 4600 with <code>ML-DSA-65</code> and 6300 with <code>ML-DSA-87</code></strong>. Nearly all of it is the signature. This is more than some programs accept:</p>
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Usual limit</th>
+<th>What fits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A <a href="https://www.rfc-editor.org/rfc/rfc6265#section-6.1">cookie</a></td>
+<td>4096 bytes, with its name and attributes</td>
+<td>Only <code>ML-DSA-44</code>, with few claims</td>
+</tr>
+<tr>
+<td>A header, with <a href="https://nginx.org/en/docs/http/ngx_http_core_module.html#large_client_header_buffers">nginx</a> or <a href="https://httpd.apache.org/docs/current/mod/core.html#limitrequestfieldsize">Apache</a></td>
+<td>8 KB for each header</td>
+<td>One token, even with <code>ML-DSA-87</code> and a few claims</td>
+</tr>
+<tr>
+<td>All the headers, with <a href="https://nodejs.org/api/cli.html#--max-http-header-sizesize">Node.js</a> or <a href="https://uvicorn.dev/settings/">Uvicorn</a> (<code>h11</code>)</td>
+<td>16 KB together</td>
+<td>One token, but not always two</td>
+</tr>
+<tr>
+<td>SuperJWT</td>
+<td>16 KB for each token, see <a href="../../user-guide/#token-size-limits"><code>set_max_token_bytes()</code></a></td>
+<td>All three algorithms</td>
+</tr>
+</tbody>
+</table>
+<p>A browser ignores a cookie that is too long, without any error. A server refuses a header that is too long, often with the status <code>431</code> or <code>400</code>.</p>
+<p><strong>In an <code>Authorization</code> header</strong>, a single ML-DSA token usually works:</p>
+<ul>
+<li>Try it through every proxy and load balancer that you use, with a token as long as your longest one. Raise the limits that are too low.</li>
+<li>Send a single token in each request, and keep its claims short.</li>
+</ul>
+<p><strong>In a cookie</strong>, do not put an ML-DSA token. The application that reads a cookie is the one that wrote it, so it does not need a public key:</p>
+<ul>
+<li>Keep the token on the server, and only put a random session number in the cookie.</li>
+<li>Or verify the long token once, when the user signs in, then write your own short token with <code>HS256</code>, which resists quantum computers too:</li>
+</ul>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">superjwt</span><span class="w"> </span><span class="kn">import</span> <span class="n">AKPKey</span><span class="p">,</span> <span class="n">Alg</span><span class="p">,</span> <span class="n">JWTClaims</span><span class="p">,</span> <span class="n">OctKey</span><span class="p">,</span> <span class="n">decode</span><span class="p">,</span> <span class="n">encode</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="c1"># the sign-in service has the private key, and your application the public key</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">sign_in_key</span> <span class="o">=</span> <span class="n">AKPKey</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"ML-DSA-65"</span><span class="p">)</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">long_token</span> <span class="o">=</span> <span class="n">encode</span><span class="p">({</span><span class="s2">"sub"</span><span class="p">:</span> <span class="s2">"john"</span><span class="p">},</span> <span class="n">sign_in_key</span><span class="p">,</span> <span class="n">Alg</span><span class="o">.</span><span class="n">ML_DSA_65</span><span class="p">)</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">public_key</span> <span class="o">=</span> <span class="n">sign_in_key</span><span class="o">.</span><span class="n">get_public_key</span><span class="p">()</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="c1"># in your application, with a secret that only it has</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="n">session_key</span> <span class="o">=</span> <span class="n">OctKey</span><span class="o">.</span><span class="n">generate</span><span class="p">()</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="n">user</span> <span class="o">=</span> <span class="n">decode</span><span class="p">(</span><span class="n">long_token</span><span class="p">,</span> <span class="n">public_key</span><span class="p">,</span> <span class="n">Alg</span><span class="o">.</span><span class="n">ML_DSA_65</span><span class="p">)</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="n">session</span> <span class="o">=</span> <span class="n">JWTClaims</span><span class="p">(</span><span class="n">sub</span><span class="o">=</span><span class="n">user</span><span class="o">.</span><span class="n">sub</span><span class="p">)</span><span class="o">.</span><span class="n">with_issued_at</span><span class="p">()</span><span class="o">.</span><span class="n">with_expiration</span><span class="p">(</span><span class="n">minutes</span><span class="o">=</span><span class="mi">15</span><span class="p">)</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="n">cookie</span> <span class="o">=</span> <span class="n">encode</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="n">session_key</span><span class="p">,</span> <span class="n">Alg</span><span class="o">.</span><span class="n">HS256</span><span class="p">)</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">long_token</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">cookie</span><span class="p">))</span>
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="c1">#&gt; 4475 145</span>
+</span></code></pre></div>
+<ul>
+<li>If the token itself must be in the cookie, use <code>ML-DSA-44</code> and check its length. Cutting a token into several cookies is possible, but they still count together in the limit of the headers.</li>
+</ul>
+<p>Compressing a token or <a href="../../user-guide/#detached-payload">detaching its payload</a> does not help, because the signature is what is long.</p>
 <hr />
 <h2 id="sizes-and-speed">Sizes and Speed<a class="headerlink" href="#sizes-and-speed" title="Permanent link">&para;</a></h2>
 <p>The length is the one of a token with five usual claims. The times are for one signature on a laptop: what matters is how they compare.</p>
@@ -1570,6 +1728,27 @@
 <td>684</td>
 <td>1.4</td>
 <td>0.03</td>
+</tr>
+<tr>
+<td><code>ML-DSA-44</code></td>
+<td>2420</td>
+<td>3405</td>
+<td>0.12</td>
+<td>0.03</td>
+</tr>
+<tr>
+<td><code>ML-DSA-65</code></td>
+<td>3309</td>
+<td>4590</td>
+<td>0.2</td>
+<td>0.05</td>
+</tr>
+<tr>
+<td><code>ML-DSA-87</code></td>
+<td>4627</td>
+<td>6348</td>
+<td>0.25</td>
+<td>0.1</td>
 </tr>
 </tbody>
 </table>
