@@ -24,7 +24,7 @@ These are the JWS signature algorithms that can be used to sign and verify a JWT
 /// tip | Which algorithm to choose?
 TL;DR: use `ES384` for asymmetric, `HS256` for symmetric!
 
-See [What is best, and why?](./jwt/signing-algorithms.md#what-is-best-and-why)
+See [Which Algorithm to Choose](./jwt/signing-algorithms.md#which-algorithm-to-choose)
 ///
 
 ---
@@ -223,7 +223,7 @@ openssl pkey -pubout -in private_key_rsa.pem -out public_key_rsa.pem
 
 #### Elliptic Curve (ECDSA)
 
-Compatible with these ECDSA signature algorithms: `ES256`, `ES256K`, `ES384`, and `ES512`. Choose `ES384` for a new key, see [why](./jwt/signing-algorithms.md#what-is-best-and-why).
+Compatible with these ECDSA signature algorithms: `ES256`, `ES256K`, `ES384`, and `ES512`. Choose `ES384` for a new key, see [why](./jwt/signing-algorithms.md#curves-of-256-bits).
 
 /// details | View code
     type: example
