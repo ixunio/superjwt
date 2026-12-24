@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
+from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, mldsa, rsa
 from cryptography.x509.oid import NameOID
 
 from superjwt import Alg, ECKey, OctKey, decode, encode, export_jwk
@@ -29,6 +29,9 @@ PRIVATE_KEYS = {
     "secp256k1": ec.generate_private_key(ec.SECP256K1()),
     "ed25519": ed25519.Ed25519PrivateKey.generate(),
     "ed448": ed448.Ed448PrivateKey.generate(),
+    "ml-dsa-44": mldsa.MLDSA44PrivateKey.generate(),
+    "ml-dsa-65": mldsa.MLDSA65PrivateKey.generate(),
+    "ml-dsa-87": mldsa.MLDSA87PrivateKey.generate(),
 }
 OPENSSH_KEYS = ["rsa", "p256", "p384", "p521", "ed25519"]
 
@@ -92,6 +95,15 @@ def refuse(secret: bytes) -> None:
 def test_der_public_key(name: str):
     refuse(spki(name))
     refuse(spki(name) + b"\n")
+
+
+@pytest.mark.parametrize("name", ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87"])
+def test_ml_dsa_public_key_alone(name: str):
+    """The 'pub' of a JWK: it is much longer than any secret."""
+    raw = PRIVATE_KEYS[name].public_key().public_bytes_raw()
+    refuse(raw)
+    refuse(urlsafe_b64encode(raw))
+    refuse(base64.b64encode(raw) + b"\n")
 
 
 def certificate_request() -> bytes:
@@ -216,6 +228,8 @@ def test_openssh_public_key(name: str, layout: bytes):
         b"sk-ssh-ed25519@openssh.com",
         b"sk-ecdsa-sha2-nistp256@openssh.com",
         b"ssh-ed25519-cert-v01@openssh.com",
+        b"ssh-mldsa44-ed25519",
+        b"ssh-mldsa-65",
     ],
 )
 def test_openssh_security_key_and_certificate(key_type: bytes):

@@ -1,4 +1,5 @@
-"""The signing algorithms (RFC 7518, RFC 8812, RFC 9864), and Alg to choose one of them."""
+"""The signing algorithms (RFC 7518, RFC 8812, RFC 9864, RFC 9964), and Alg to choose one of
+them."""
 
 from abc import ABC, abstractmethod
 from enum import Enum
@@ -17,7 +18,7 @@ from superjwt.exceptions import (
     InvalidAlgorithmError,
     InvalidKeyError,
 )
-from superjwt.keys import EDDSA_MESSAGE, ECKey, Key, OctKey, OKPKey, RSAKey
+from superjwt.keys import EDDSA_MESSAGE, AKPKey, ECKey, Key, OctKey, OKPKey, RSAKey
 from superjwt.utils import urlsafe_b64encode
 
 
@@ -269,6 +270,40 @@ class EdDSAAlgorithm(BaseJWSAlgorithm[OKPKey]):
             return False
 
 
+class MLDSAAlgorithm(BaseJWSAlgorithm[AKPKey]):
+    """Base class of the ML-DSA algorithms (Module-Lattice-Based Digital Signature Algorithm).
+
+    RFC 9964 asks for an empty context, which is the default one of cryptography.
+    """
+
+    key_type = AKPKey
+
+    def generate_key(self) -> AKPKey:
+        """Generate a new AKP key pair for this algorithm."""
+        return self.key_type.generate(
+            cast("Literal['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87']", self.name)
+        )
+
+    def _explain_misfit(self, key: AKPKey) -> str:
+        return f"Key for {key.usable_algorithms[0]} cannot be used with {self.name}"
+
+    def sign(self, data: bytes, key: AKPKey) -> bytes:
+        self.check_key_use(key, "sign")
+
+        private_key = key._get_private_key_obj()
+        return private_key.sign(data)
+
+    def verify(self, data: bytes, signature: bytes, key: AKPKey) -> bool:
+        self.check_key_use(key, "verify")
+
+        public_key = key._get_public_key_obj()
+        try:
+            public_key.verify(signature, data)
+            return True
+        except InvalidSignature:
+            return False
+
+
 class HS256Algorithm(HMACAlgorithm):
     name = "HS256"
     description = "HMAC with SHA-256 signature"
@@ -383,6 +418,21 @@ class Ed448Algorithm(EdDSAAlgorithm):
     description = "EdDSA signature algorithm using Ed448 curve"
 
 
+class MLDSA44Algorithm(MLDSAAlgorithm):
+    name = "ML-DSA-44"
+    description = "ML-DSA signature algorithm of security category 2"
+
+
+class MLDSA65Algorithm(MLDSAAlgorithm):
+    name = "ML-DSA-65"
+    description = "ML-DSA signature algorithm of security category 3"
+
+
+class MLDSA87Algorithm(MLDSAAlgorithm):
+    name = "ML-DSA-87"
+    description = "ML-DSA signature algorithm of security category 5"
+
+
 ALGORITHMS: dict[str, BaseJWSAlgorithm[Any]] = {
     algorithm.name: algorithm
     for algorithm in (
@@ -401,6 +451,9 @@ ALGORITHMS: dict[str, BaseJWSAlgorithm[Any]] = {
         ES512Algorithm(),
         Ed25519Algorithm(),
         Ed448Algorithm(),
+        MLDSA44Algorithm(),
+        MLDSA65Algorithm(),
+        MLDSA87Algorithm(),
     )
 }
 
@@ -434,6 +487,9 @@ class Alg(str, Enum):
     EdDSA = "EdDSA"  # not supported: only here for a clear error
     Ed25519 = "Ed25519"
     Ed448 = "Ed448"
+    ML_DSA_44 = "ML-DSA-44"
+    ML_DSA_65 = "ML-DSA-65"
+    ML_DSA_87 = "ML-DSA-87"
 
     def get_instance(self) -> BaseJWSAlgorithm[Any]:
         """Get the algorithm that has this name."""
@@ -452,3 +508,6 @@ class Alg(str, Enum):
             (f"Algorithm '{name}'" if is_name else "Value given as algorithm")
             + " is not a valid JWS algorithm"
         )
+
+
+ALGORITHM_NAMES = frozenset(alg.value for alg in Alg)

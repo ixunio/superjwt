@@ -26,7 +26,7 @@ from pydantic import (
     model_validator,
 )
 
-from superjwt.algorithms import Alg
+from superjwt.algorithms import ALGORITHM_NAMES
 from superjwt.exceptions import TokenExpiredError, TokenNotYetValidError
 from superjwt.utils import describe_value, seconds_between
 
@@ -325,7 +325,7 @@ class JOSEHeader(JWTBaseModel):
     def validate_alg(cls, value: str) -> str:
         """Refuse what is not the name of an algorithm."""
         # a model of the caller can accept another type
-        if not isinstance(value, str) or value not in Alg.__members__:
+        if not isinstance(value, str) or value not in ALGORITHM_NAMES:
             raise ValueError(f"{describe_value(value)} is not a valid algorithm")
 
         return value

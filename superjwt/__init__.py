@@ -9,7 +9,7 @@ from superjwt.algorithms import Alg
 from superjwt.jwk import export_jwk, import_jwk, jwk_thumbprint
 from superjwt.jws import JWSToken, set_max_token_bytes
 from superjwt.jwt import decode, decode_with_key_set, encode, inspect
-from superjwt.keys import ECKey, Key, OctKey, OKPKey, RSAKey
+from superjwt.keys import AKPKey, ECKey, Key, OctKey, OKPKey, RSAKey
 from superjwt.keyset import KeySet, SkippedKey
 from superjwt.models import (
     JOSEHeader,
@@ -23,6 +23,7 @@ from superjwt.validations import Validation, ValidationConfig
 
 
 __all__ = [
+    "AKPKey",
     "Alg",
     "ECKey",
     "JOSEHeader",

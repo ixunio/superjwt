@@ -44,7 +44,7 @@ KEYS = {
 }
 ALGORITHMS = [pytest.param(alg, id=alg.value) for alg in KEYS]
 ASYMMETRIC = [pytest.param(alg, id=alg.value) for alg in KEYS if alg.value[:2] != "HS"]
-ONE_OF_EACH_CURVE = [Alg.ES256, Alg.ES256K, Alg.ES384, Alg.ES512, Alg.Ed25519, Alg.Ed448]
+SINGLE_ALGORITHM = [alg for alg in KEYS if alg.value[:2] in ("ES", "Ed", "ML")]
 
 
 def private_jwk(alg: Alg) -> dict[str, Any]:
@@ -130,7 +130,7 @@ class TestRoundTrip:
     @pytest.mark.parametrize("alg", ASYMMETRIC)
     def test_public_key(self, alg):
         jwk = public_jwk(alg)
-        assert not jwk.keys() & {"d", "p", "q", "dp", "dq", "qi", "k"}
+        assert not jwk.keys() & {"d", "p", "q", "dp", "dq", "qi", "k", "priv"}
         assert jwk["use"] == "sig"
         key = import_jwk(jwk)
         assert export_jwk(key) == jwk
@@ -193,7 +193,8 @@ class TestRefused:
         [
             None, 1, [], "", b"", "[]", "null", "{", b"\xff", '{"kty":"oct","kty":"RSA"}',
             '{"kty":NaN}', "{}", {}, {"kty": None}, {"kty": ["RSA"]}, {"kty": "rsa"},
-            {"kty": "AKP"}, {"kty": "oct"}, {"kty": "RSA"}, {"kty": "EC"}, {"kty": "OKP"},
+            {"kty": "oct"}, {"kty": "RSA"}, {"kty": "EC"}, {"kty": "OKP"}, {"kty": "AKP"},
+            {"kty": "AKP", "alg": "ML-DSA-65"},
             '{"kty":' + "[" * 100_000, {1: 2},
         ],
         ids=repr,
@@ -221,14 +222,15 @@ class TestRefused:
                 with pytest.raises(InvalidKeyError):
                     import_jwk({**jwk, name: value})
         for name in numbers | {"kty", "crv"} & set(jwk):
-            if name != "d":  # the rest is a part of a private key, or the public key
+            # without it, the rest is the public key, or a part of a private key
+            if name not in ("d", "priv"):
                 with pytest.raises(InvalidKeyError):
                     import_jwk(without(jwk, name))
 
-    @pytest.mark.parametrize("alg", [Alg.RS256, Alg.ES256, Alg.Ed25519])
+    @pytest.mark.parametrize("alg", [Alg.RS256, Alg.ES256, Alg.Ed25519, Alg.ML_DSA_44])
     def test_public_part_of_another_key(self, alg):
         other = export_jwk(alg.get_instance().generate_key(), private=True)
-        for members in ({"n"}, {"x", "y"}, {"d"}):
+        for members in ({"n"}, {"x", "y"}, {"d"}, {"pub"}, {"priv"}):
             changes = {name: other[name] for name in members & set(other)}
             if changes:
                 with pytest.raises(InvalidKeyError):
@@ -369,7 +371,9 @@ class TestRefused:
             (Alg.ES256, "ES384"), (Alg.ES256, "RS256"), (Alg.ES256, "HS256"),
             (Alg.ES256, "none"), (Alg.ES256, "es256"), (Alg.ES256, ""),
             (Alg.ES256, "ES256K"), (Alg.RS256, "RSA-OAEP"), (Alg.RS256, "ES256"),
-            (Alg.Ed25519, "Ed448"), (Alg.Ed25519, "EdDSA"),
+            (Alg.Ed25519, "Ed448"), (Alg.Ed25519, "EdDSA"), (Alg.Ed25519, "ML-DSA-44"),
+            (Alg.ML_DSA_44, "ML-DSA-65"), (Alg.ML_DSA_44, "ML_DSA_44"),
+            (Alg.ML_DSA_44, "ES256"), (Alg.ML_DSA_44, None), (Alg.ML_DSA_44, ["ML-DSA-44"]),
             (Alg.HS256, "A256GCM"), (Alg.HS256, None), (Alg.HS256, 5),
             (Alg.HS256, ["HS256"]),
         ],
@@ -432,7 +436,7 @@ class TestKeyRules:
         assert decode(ps256, key, Alg.PS256).sub == "me"
 
     def test_key_ops(self):
-        for alg in (Alg.HS256, Alg.RS256, Alg.ES256, Alg.Ed25519):
+        for alg in (Alg.HS256, Alg.RS256, Alg.ES256, Alg.Ed25519, Alg.ML_DSA_65):
             jwk = without(private_jwk(alg), "use")
             signer = import_jwk({**jwk, "key_ops": ["sign"]})
             verifier = import_jwk({**jwk, "key_ops": ["verify", "other"]})
@@ -466,8 +470,8 @@ class TestKeyRules:
             key.key_ops = "sign"
         assert RSAKey.import_key(KEYS[Alg.RS256].private_key).alg is None
 
-    @pytest.mark.parametrize("alg", ONE_OF_EACH_CURVE)
-    def test_algorithm_of_a_curve(self, alg):
+    @pytest.mark.parametrize("alg", SINGLE_ALGORITHM)
+    def test_key_that_only_fits_one_algorithm(self, alg):
         assert KEYS[alg].usable_algorithms == (alg.value,)
         assert public_jwk(alg)["alg"] == alg.value
 

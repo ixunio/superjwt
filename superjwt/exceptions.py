@@ -148,7 +148,8 @@ class InvalidAlgorithmError(SuperJWTError):
 
 
 class AlgorithmNotSupportedError(InvalidAlgorithmError):
-    """Raised for an algorithm that SuperJWT knows but does not support, such as EdDSA."""
+    """Raised for an algorithm that SuperJWT knows but does not support, such as EdDSA, or that
+    the installed version of cryptography does not have."""
 
     error = "Algorithm not supported"
 

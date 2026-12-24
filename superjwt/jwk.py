@@ -1,4 +1,4 @@
-"""Read and write a key as a JSON Web Key (RFC 7517, RFC 7518, RFC 8037, RFC 8812)."""
+"""Read and write a key as a JSON Web Key (RFC 7517, RFC 7518, RFC 8037, RFC 8812, RFC 9964)."""
 
 import hashlib
 import json
@@ -12,6 +12,8 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 from superjwt.exceptions import InvalidKeyError
 from superjwt.keys import (
     EC_CURVES,
+    ML_DSA_SIZES,
+    AKPKey,
     ECKey,
     Key,
     OctKey,
@@ -34,12 +36,12 @@ EC_CURVES_BY_NAME: dict[str, tuple[ec.EllipticCurve, int]] = {
     name: (curve, (curve.key_size + 7) // 8) for _, name, curve in EC_CURVES
 }
 RSA_PRIME_MEMBERS = ("p", "q", "dp", "dq", "qi")
-PRIVATE_MEMBERS = frozenset({"k", "d", *RSA_PRIME_MEMBERS, "oth"})
+PRIVATE_MEMBERS = frozenset({"k", "d", *RSA_PRIME_MEMBERS, "oth", "priv"})
 
 
 def import_jwk(
     jwk: Mapping[str, Any] | str | bytes, *, allow_weak: bool = False
-) -> OctKey | RSAKey | ECKey | OKPKey:
+) -> OctKey | RSAKey | ECKey | OKPKey | AKPKey:
     """Make a key from a JWK, given as a dict or as its JSON string.
 
     The key has a private part if the JWK has one. It keeps the 'kid', the 'alg' and the
@@ -59,7 +61,7 @@ def import_jwk(
 
     key_type = jwk.get("kty")
     if key_type == "oct":
-        key: OctKey | RSAKey | ECKey | OKPKey = OctKey.import_key(
+        key: OctKey | RSAKey | ECKey | OKPKey | AKPKey = OctKey.import_key(
             _read_bytes(jwk, "k"), allow_weak=allow_weak
         )
     elif key_type == "RSA":
@@ -68,6 +70,8 @@ def import_jwk(
         key = ECKey.import_key(*_as_pem(jwk, _read_ec), allow_weak=allow_weak)
     elif key_type == "OKP":
         key = OKPKey.import_key(*_as_pem(jwk, _read_okp), allow_weak=allow_weak)
+    elif key_type == "AKP":
+        key = AKPKey.import_key(*_as_pem(jwk, _read_akp), allow_weak=allow_weak)
     else:
         raise InvalidKeyError(
             f"JWK has an unsupported type 'kty': {describe_value(key_type)}"
@@ -153,12 +157,19 @@ def _as_pem(
 
     So a key from a JWK goes through the same checks as another one.
     """
-    is_private = "d" in jwk
+    private_member = "priv" if jwk["kty"] == "AKP" else "d"
+    is_private = private_member in jwk
     if not is_private and not PRIVATE_MEMBERS.isdisjoint(jwk):
-        raise InvalidKeyError("JWK has a part of a private key, but no 'd'")
+        raise InvalidKeyError(
+            f"JWK has a part of a private key, but no '{private_member}'"
+        )
     try:
         loaded_key = read(jwk, is_private)
-    except (ValueError, TypeError, UnsupportedAlgorithm):
+    except UnsupportedAlgorithm as e:
+        raise InvalidKeyError(
+            f"The installed version of cryptography cannot use this JWK: {e}"
+        ) from None
+    except (ValueError, TypeError):
         raise InvalidKeyError(f"JWK is not a correct {jwk['kty']} key") from None
     if is_private:
         return write_private_pem(loaded_key), None
@@ -176,7 +187,7 @@ def _read_rsa(
     if "oth" in jwk:
         raise InvalidKeyError("RSA keys with more than two primes are not supported")
     d = _read_integer(jwk, "d")
-    if not PRIVATE_MEMBERS.isdisjoint(jwk.keys() - {"d"}):
+    if any(name in jwk for name in RSA_PRIME_MEMBERS):
         p, q, dp, dq, qi = (_read_integer(jwk, name) for name in RSA_PRIME_MEMBERS)
     else:
         # with a wrong number, cryptography can look for the primes for a long time
@@ -190,19 +201,18 @@ def _read_rsa(
     return rsa.RSAPrivateNumbers(p, q, d, dp, dq, qi, public).private_key()
 
 
-def _read_curve(jwk: Mapping[str, Any], supported: Mapping[str, Any]) -> Any:
-    curve = jwk.get("crv")
-    if not isinstance(curve, str) or curve not in supported:
-        raise InvalidKeyError(
-            f"JWK has an unsupported curve 'crv': {describe_value(curve)}"
-        )
-    return supported[curve]
+def _read_choice(jwk: Mapping[str, Any], name: str, supported: Mapping[str, Any]) -> Any:
+    """Get what a curve or an algorithm stands for."""
+    value = jwk.get(name)
+    if not isinstance(value, str) or value not in supported:
+        raise InvalidKeyError(f"JWK has an unsupported '{name}': {describe_value(value)}")
+    return supported[value]
 
 
 def _read_ec(
     jwk: Mapping[str, Any], is_private: bool
 ) -> ec.EllipticCurvePrivateKey | ec.EllipticCurvePublicKey:
-    curve, size = _read_curve(jwk, EC_CURVES_BY_NAME)
+    curve, size = _read_choice(jwk, "crv", EC_CURVES_BY_NAME)
     x, y = _read_integer(jwk, "x", size), _read_integer(jwk, "y", size)
     public = ec.EllipticCurvePublicNumbers(x, y, curve)
     if not is_private:
@@ -212,8 +222,9 @@ def _read_ec(
 
 
 def _read_okp(jwk: Mapping[str, Any], is_private: bool) -> Any:
-    size, private_key, public_key = _read_curve(
+    size, private_key, public_key = _read_choice(
         jwk,
+        "crv",
         {
             "Ed25519": (32, ed25519.Ed25519PrivateKey, ed25519.Ed25519PublicKey),
             "Ed448": (57, ed448.Ed448PrivateKey, ed448.Ed448PublicKey),
@@ -224,6 +235,18 @@ def _read_okp(jwk: Mapping[str, Any], is_private: bool) -> Any:
         return public_key.from_public_bytes(x)
     loaded_key = private_key.from_private_bytes(_read_bytes(jwk, "d", size))
     if loaded_key.public_key().public_bytes_raw() != x:
+        raise InvalidKeyError("JWK public key does not match its private key")
+    return loaded_key
+
+
+def _read_akp(jwk: Mapping[str, Any], is_private: bool) -> Any:
+    private_key, public_key, size = _read_choice(jwk, "alg", ML_DSA_SIZES)
+    pub = _read_bytes(jwk, "pub", size)
+    if not is_private:
+        return public_key.from_public_bytes(pub)
+    # the seed, from which the whole key is made
+    loaded_key = private_key.from_seed_bytes(_read_bytes(jwk, "priv", 32))
+    if loaded_key.public_key().public_bytes_raw() != pub:
         raise InvalidKeyError("JWK public key does not match its private key")
     return loaded_key
 
@@ -266,6 +289,12 @@ def _public_members(key: Key) -> dict[str, Any]:
             "crv": key.curve_name,
             "x": _encode(key._get_or_derive_public_key_obj().public_bytes_raw()),
         }
+    if isinstance(key, AKPKey):
+        return {
+            "kty": "AKP",
+            "alg": key.usable_algorithms[0],
+            "pub": _encode(key._get_or_derive_public_key_obj().public_bytes_raw()),
+        }
     raise InvalidKeyError("An HMAC secret has no public part")
 
 
@@ -286,6 +315,8 @@ def _private_members(key: Key) -> dict[str, Any]:
         ec_numbers = key._get_private_key_obj().private_numbers()
         _, size = EC_CURVES_BY_NAME[members["crv"]]
         members["d"] = _encode(ec_numbers.private_value.to_bytes(size, "big"))
+    elif isinstance(key, AKPKey):
+        members["priv"] = _encode(key._get_private_key_obj().private_bytes_raw())
     else:
         assert isinstance(key, OKPKey)
         members["d"] = _encode(key._get_private_key_obj().private_bytes_raw())

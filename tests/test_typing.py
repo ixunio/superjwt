@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any, assert_type
 
 from superjwt import (
+    AKPKey,
     Alg,
     ECKey,
     JOSEHeader,
@@ -92,4 +93,5 @@ def test_keys() -> None:
     assert_type(ECKey.generate("P-256"), ECKey)
     assert_type(ECKey.import_key(ECKey.generate("P-256").private_key), ECKey)
     jwk = {"kty": "oct", "k": "A" * 43}
-    assert_type(import_jwk(jwk), OctKey | RSAKey | ECKey | OKPKey)
+    assert_type(import_jwk(jwk), OctKey | RSAKey | ECKey | OKPKey | AKPKey)
+    assert_type(AKPKey.generate(), AKPKey)

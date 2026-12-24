@@ -13,6 +13,9 @@ from cryptography.hazmat.primitives import serialization
 BLANKS = b"\xef\xbb\xbf \t\r\n\v\f\x00"
 _AROUND_A_KEY = BLANKS + b"\"'" + b"\xff\xfe"  # quotes, and the byte order mark of UTF-16
 
+# the size of an ML-DSA public key alone, the 'pub' of a JWK. No secret needs to be that long
+ML_DSA_PUBLIC_KEY_BYTES = (1312, 1952, 2592)
+
 
 def describe_key(secret: bytes) -> str | None:
     """Say what a secret is, if it is recognized as a key of another kind.
@@ -24,6 +27,8 @@ def describe_key(secret: bytes) -> str | None:
     for reading in _get_readings(secret):
         if is_pem_format(reading) or is_ssh_key(reading) or is_der_key(reading):
             return "an asymmetric key or x509 certificate"
+        if len(reading) in ML_DSA_PUBLIC_KEY_BYTES:
+            return "as long as an ML-DSA public key"
         if is_jwk_format(reading):
             return "the JSON text of a JWK or of a set of JWKs"
     return None
@@ -65,6 +70,7 @@ _SSH_KEY_FORMATS = (
     b"ecdsa-sha2-nistp256",
     b"ecdsa-sha2-nistp384",
     b"ecdsa-sha2-nistp521",
+    b"ssh-mldsa",  # the start of several types, such as ssh-mldsa44-ed25519
 )
 
 # A key type followed by its Base64 blob, wherever it is in the text: a line of an

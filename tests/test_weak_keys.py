@@ -9,6 +9,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ed448, ed25519, padding, rsa
 
 from superjwt import (
+    AKPKey,
     Alg,
     ECKey,
     OctKey,
@@ -314,21 +315,21 @@ class TestImport:
             with pytest.raises(TypeError, match="allow_weak must be a bool"):
                 load(b"x" * 40, allow_weak=allow_weak)
 
-    @pytest.mark.parametrize("cls", [OctKey, RSAKey, ECKey, OKPKey])
+    @pytest.mark.parametrize("cls", [OctKey, RSAKey, ECKey, OKPKey, AKPKey])
     @pytest.mark.parametrize("value", [1, ["a"], bytearray(b"x" * 32), object()])
     def test_key_of_another_type(self, cls, value):
         for load in (cls.import_key, cls.import_signing_key, cls.import_verifying_key):
             with pytest.raises(TypeError, match="Key must be bytes or str, not"):
                 load(value)
 
-    @pytest.mark.parametrize("cls", [OctKey, RSAKey, ECKey, OKPKey])
+    @pytest.mark.parametrize("cls", [OctKey, RSAKey, ECKey, OKPKey, AKPKey])
     @pytest.mark.parametrize("value", [b"", ""])
     def test_empty_key(self, cls, value):
         for load in (cls.import_key, cls.import_signing_key, cls.import_verifying_key):
             with pytest.raises(InvalidKeyError):
                 load(value)
 
-    @pytest.mark.parametrize("cls", [OctKey, RSAKey, ECKey, OKPKey])
+    @pytest.mark.parametrize("cls", [OctKey, RSAKey, ECKey, OKPKey, AKPKey])
     def test_missing_key(self, cls):
         with pytest.raises(InvalidKeyError, match="No key"):
             cls.import_key()
@@ -342,7 +343,9 @@ class TestImport:
             decode("a.b.c", "", algorithm)
 
     @pytest.mark.parametrize("derive_public_key", [True, False])
-    @pytest.mark.parametrize("algorithm", [Alg.RS256, Alg.ES256, Alg.Ed25519])
+    @pytest.mark.parametrize(
+        "algorithm", [Alg.RS256, Alg.ES256, Alg.Ed25519, Alg.ML_DSA_44]
+    )
     def test_public_key_must_match(self, algorithm, derive_public_key):
         first = algorithm.get_instance().generate_key()
         second = algorithm.get_instance().generate_key()
@@ -356,7 +359,9 @@ class TestImport:
         assert pair.public_key == first.public_key
         assert decode(encode({"sub": "me"}, pair, algorithm), pair, algorithm).sub == "me"
 
-    @pytest.mark.parametrize("algorithm", [Alg.RS256, Alg.ES256, Alg.Ed25519])
+    @pytest.mark.parametrize(
+        "algorithm", [Alg.RS256, Alg.ES256, Alg.Ed25519, Alg.ML_DSA_44]
+    )
     def test_public_key_exported_from_a_private_key(self, algorithm):
         key = algorithm.get_instance().generate_key()
         signing_key = type(key).import_signing_key(key.private_key)

@@ -1,4 +1,4 @@
-"""The keys that sign and verify tokens: OctKey, RSAKey, ECKey and OKPKey."""
+"""The keys that sign and verify tokens: OctKey, RSAKey, ECKey, OKPKey and AKPKey."""
 
 import inspect
 import secrets
@@ -8,9 +8,13 @@ from typing import Any, ClassVar, Generic, Literal, NamedTuple, Self, TypeVar, c
 
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
+from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, mldsa, rsa
 
-from superjwt.exceptions import InvalidKeyError, KeyLengthSecurityWarning
+from superjwt.exceptions import (
+    AlgorithmNotSupportedError,
+    InvalidKeyError,
+    KeyLengthSecurityWarning,
+)
 from superjwt.key_formats import describe_key, is_pem_format
 from superjwt.utils import as_bytes, can_be_utf8, describe_value
 
@@ -305,19 +309,26 @@ class OctKey(Key):
         return cls.import_key(random_key, None)
 
 
+MLDSAPrivateKey = (
+    mldsa.MLDSA44PrivateKey | mldsa.MLDSA65PrivateKey | mldsa.MLDSA87PrivateKey
+)
+MLDSAPublicKey = mldsa.MLDSA44PublicKey | mldsa.MLDSA65PublicKey | mldsa.MLDSA87PublicKey
+
 PrivateKeyType = TypeVar(
     "PrivateKeyType",
     bound=rsa.RSAPrivateKey
     | ec.EllipticCurvePrivateKey
     | ed25519.Ed25519PrivateKey
-    | ed448.Ed448PrivateKey,
+    | ed448.Ed448PrivateKey
+    | MLDSAPrivateKey,
 )
 PublicKeyType = TypeVar(
     "PublicKeyType",
     bound=rsa.RSAPublicKey
     | ec.EllipticCurvePublicKey
     | ed25519.Ed25519PublicKey
-    | ed448.Ed448PublicKey,
+    | ed448.Ed448PublicKey
+    | MLDSAPublicKey,
 )
 
 
@@ -701,3 +712,83 @@ class OKPKey(
         )
         if int.from_bytes(raw, "little") in small_order:
             raise InvalidKeyError("OKP public key is a point of small order")
+
+
+class MLDSASize(NamedTuple):
+    """A size of ML-DSA (FIPS 204)."""
+
+    private_key_type: type[MLDSAPrivateKey]
+    public_key_type: type[MLDSAPublicKey]
+    public_key_bytes: int
+
+
+ML_DSA_SIZES = {
+    "ML-DSA-44": MLDSASize(mldsa.MLDSA44PrivateKey, mldsa.MLDSA44PublicKey, 1312),
+    "ML-DSA-65": MLDSASize(mldsa.MLDSA65PrivateKey, mldsa.MLDSA65PublicKey, 1952),
+    "ML-DSA-87": MLDSASize(mldsa.MLDSA87PrivateKey, mldsa.MLDSA87PublicKey, 2592),
+}
+
+
+class AKPKey(AsymmetricKey[MLDSAPrivateKey, MLDSAPublicKey]):
+    """A key for the ML-DSA algorithms, which quantum computers do not break. Each size has
+    its own algorithm."""
+
+    name = "AKP"
+    description = "Algorithm Key Pair for ML-DSA algorithms"
+    algorithms = ("ML-DSA-44", "ML-DSA-65", "ML-DSA-87")
+    _private_key_types = tuple(size.private_key_type for size in ML_DSA_SIZES.values())
+    _public_key_types = tuple(size.public_key_type for size in ML_DSA_SIZES.values())
+
+    def _get_fitting_algorithms(self) -> tuple[str, ...]:
+        key = self._private_key_obj or self._public_key_obj
+        return tuple(
+            algorithm
+            for algorithm, (private_key_type, public_key_type, _) in ML_DSA_SIZES.items()
+            if isinstance(key, (private_key_type, public_key_type))
+        )
+
+    @classmethod
+    def generate(
+        cls, algorithm: Literal["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] = "ML-DSA-65"
+    ) -> Self:
+        """Generate a new AKP key pair.
+
+        Args:
+            algorithm: The algorithm of the key: "ML-DSA-44", "ML-DSA-65" or "ML-DSA-87".
+                       A larger one is stronger, and makes longer tokens.
+        """
+        if algorithm not in ML_DSA_SIZES:
+            raise InvalidKeyError(
+                f"Unsupported AKP algorithm: {algorithm}. "
+                f"Supported algorithms: {', '.join(ML_DSA_SIZES)}"
+            )
+        try:
+            private_key_obj = ML_DSA_SIZES[algorithm].private_key_type.generate()
+        except UnsupportedAlgorithm as e:
+            raise AlgorithmNotSupportedError(
+                f"The installed version of cryptography cannot use {algorithm}: "
+                "it needs OpenSSL 3.5 or later"
+            ) from e
+
+        return cls.import_key(private_key=write_private_pem(private_key_obj))
+
+    def _load_pem_private_key(self, private_key: bytes) -> MLDSAPrivateKey:
+        try:
+            return super()._load_pem_private_key(private_key)
+        except InvalidKeyError as e:
+            if not isinstance(e.__cause__, ValueError):
+                raise
+            # by default, OpenSSL writes the seed of the key and also what it computes from
+            # it, which cryptography does not read
+            raise InvalidKeyError(
+                f"{e.error}. If OpenSSL made this key, only keep its seed: openssl pkey "
+                "-in key.pem -provparam ml-dsa.output_formats=seed-only -out seed.pem"
+            ) from e.__cause__
+
+    def _check_key_security(self, key: MLDSAPrivateKey | MLDSAPublicKey) -> None:
+        if isinstance(key, MLDSAPrivateKey):
+            return
+        # a public key made of zeros after its first 32 bytes protects nothing, and
+        # cryptography loads it
+        if not any(key.public_bytes_raw()[32:]):
+            raise InvalidKeyError("AKP public key is made of zeros")

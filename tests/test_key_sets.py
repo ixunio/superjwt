@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from superjwt import (
+    AKPKey,
     Alg,
     ECKey,
     JOSEHeader,
@@ -70,10 +71,11 @@ class TestOwnKeys:
             named(OTHER_RSA, "other", "RS256"),
             named(ECKey.generate("P-256"), "ec"),
             named(OKPKey.generate("Ed25519"), "ed"),
+            named(AKPKey.generate(), "ml"),
         ]
         key_set = KeySet(keys)
-        assert len(key_set) == 5
-        assert [key.kid for key in key_set] == ["rsa", "pss", "other", "ec", "ed"]
+        assert len(key_set) == 6
+        assert [key.kid for key in key_set] == ["rsa", "pss", "other", "ec", "ed", "ml"]
         for key in keys:
             token = encode(CLAIMS, key, key.usable_algorithms[0])
             assert inspect(token).headers["kid"] == key.kid
@@ -358,7 +360,9 @@ class TestPublishedKeys:
             ("text", "not a JSON object"),
             (None, "not a JSON object"),
             ({}, "'kty'"),
-            ({"kty": "AKP", "alg": "ML-DSA-65", "pub": "AAAA"}, "'kty'"),
+            ({"kty": "LMS", "alg": "LMS", "pub": "AAAA"}, "'kty'"),
+            ({"kty": "AKP", "alg": "ML-DSA-65", "pub": "AAAA"}, "'pub'"),
+            (published(AKPKey.generate(), kid="a"), "not for one of the allowed"),
             (published(RSA, kid="a", alg="PS256"), "not for one of the allowed"),
             (published(RSA, kid="a", alg="RSA-OAEP"), "cannot be used"),
             (published(RSA, kid="a", use="enc"), "'use'"),
@@ -382,6 +386,8 @@ class TestPublishedKeys:
         jwk = {**export_jwk(RSA, private=True), "kid": "a"}
         assert "private" in self.skipped(jwk)
         assert "private" in self.skipped({**self.RS256, "p": jwk["p"]})
+        jwk = {**export_jwk(AKPKey.generate(), private=True), "kid": "a"}
+        assert "private" in self.skipped(jwk, algorithms=["RS256", "ML-DSA-65"])
         secret = {**export_jwk(OctKey.generate(32), private=True), "kid": "a"}
         assert "secret" in self.skipped(secret)
 

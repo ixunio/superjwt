@@ -5,7 +5,7 @@ import json
 import pytest
 
 from superjwt import Alg, encode
-from superjwt.algorithms import ALGORITHMS
+from superjwt.algorithms import ALGORITHM_NAMES, ALGORITHMS
 from superjwt.exceptions import AlgorithmNotSupportedError, InvalidAlgorithmError
 from superjwt.utils import urlsafe_b64decode
 
@@ -14,23 +14,25 @@ from .tokens import SECRET_KEY
 
 NAMES = (
     "HS256 HS384 HS512 RS256 RS384 RS512 PS256 PS384 PS512 ES256 ES256K ES384 ES512 "
-    "Ed25519 Ed448"
+    "Ed25519 Ed448 ML-DSA-44 ML-DSA-65 ML-DSA-87"
 ).split()
 
 
 def test_names():
-    assert {alg.name for alg in Alg} == {*NAMES, "EdDSA"}
-    assert all(alg.name == alg.value == alg for alg in Alg)
+    assert {alg.value for alg in Alg} == ALGORITHM_NAMES == {*NAMES, "EdDSA"}
+    assert all(alg == alg.value for alg in Alg)
+    # a name of Python cannot have a "-"
+    assert all(alg.name == alg.value.replace("-", "_") for alg in Alg)
     assert list(ALGORITHMS) == NAMES
 
 
 @pytest.mark.parametrize("name", NAMES)
 def test_algorithm(name: str):
     algorithm = Alg.get_algorithm(name)
-    assert type(algorithm).__name__ == f"{name}Algorithm"
+    assert type(algorithm).__name__ == f"{name.replace('-', '')}Algorithm"
     assert algorithm.name == name
     assert algorithm.description
-    assert Alg.get_algorithm(Alg[name]) is Alg[name].get_instance() is algorithm
+    assert Alg.get_algorithm(Alg(name)) is Alg(name).get_instance() is algorithm
 
     headers = json.loads(urlsafe_b64decode(algorithm.default_encoded_headers))
     assert headers == {"alg": name, "typ": "JWT"}
@@ -45,7 +47,8 @@ def test_eddsa_is_not_supported():
 
 
 @pytest.mark.parametrize(
-    "name", ["none", "None", "", "hs256", "HS256 ", "HS1", None, 256]
+    "name",
+    ["none", "None", "", "hs256", "HS256 ", "HS1", "ML_DSA_65", "ml-dsa-65", None, 256],
 )
 def test_unknown_name(name: str):
     with pytest.raises(InvalidAlgorithmError, match="not a valid JWS algorithm"):
