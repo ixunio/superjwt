@@ -1587,7 +1587,8 @@
 <li>By January 15, 2027, Cloudflare <a href="https://blog.cloudflare.com/pq-your-domain/">will have moved</a> the website certificates that it manages from P-256 to P-384.</li>
 </ul>
 <p>This is a precaution: the BSI sees no acute danger, and Google and Cloudflare are replacing website certificates, not tokens. <strong>You can keep the keys that you have.</strong> SuperJWT signs and verifies with these algorithms without any warning, and many identity providers use them.</p>
-<p><code>Ed448</code> is not concerned, as its curve is larger: it is a <a href="#eddsa">good choice</a> too, if every application that verifies your tokens supports it.</p>
+<p><code>Ed448</code> has a larger curve, so it is a <a href="#eddsa">good choice</a> too, if every application that verifies your tokens supports it.</p>
+<p><strong>In theory, all elliptic curves are concerned, including the ones of <code>ES384</code> and <code>Ed448</code>.</strong> The larger the curve, the better, but none is a lasting answer. The BSI also says that, if recent research is confirmed and improved, even curves of 384 bits could fall below the security level that it aims for. What replaces them all is <a href="#ml-dsa">ML-DSA</a>.</p>
 <hr />
 <h2 id="quantum-computers">Quantum Computers<a class="headerlink" href="#quantum-computers" title="Permanent link">&para;</a></h2>
 <p>A large quantum computer could find a private key from its public key. None exists today that can do it, but the algorithms must be replaced before one does.</p>
