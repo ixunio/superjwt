@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changes (♻️)
+
+- `RSAKey.generate()` makes a key of 3072 bits instead of 2048, and so does `generate_key()` of the RSA algorithms. Signing with it is slower, and a token has 170 more characters. A key of 2048 bits is still accepted, and made with `generate(2048)`
+
+### Documentation (📖)
+
+- `ES384` is the algorithm to choose for a new asymmetric key, instead of `Ed25519` or `ES256`. Nothing changes for the keys that you have: see [why](https://ixunio.github.io/superjwt/latest/jwt/signing-algorithms/#2-ecdsa-elliptic-curve-digital-signature-algorithm)
+
 ## v0.9.0 (2026-12-23)
 
 ### Upgrading from 0.8 (⚠️)

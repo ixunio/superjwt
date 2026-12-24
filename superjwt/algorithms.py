@@ -137,12 +137,12 @@ class RSAAlgorithm(BaseJWSAlgorithm[RSAKey]):
         self.hash_algorithm = hash_algorithm
         self.padding = padding
 
-    def generate_key(self, key_size: Literal[2048, 3072, 4096] = 2048) -> RSAKey:
+    def generate_key(self, key_size: Literal[2048, 3072, 4096] = 3072) -> RSAKey:
         """Generate a new RSA key pair.
 
         Args:
-            key_size: The size of the key in bits. Default is 2048.
-                      Recommended values: 2048, 3072, 4096.
+            key_size: The size of the key in bits. Only use 2048 for a system that cannot
+                      use a larger key.
         """
 
         return self.key_type.generate(key_size)

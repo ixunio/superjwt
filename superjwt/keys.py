@@ -491,11 +491,12 @@ class RSAKey(AsymmetricKey[rsa.RSAPrivateKey, rsa.RSAPublicKey]):
     _public_key_types = (rsa.RSAPublicKey,)
 
     @classmethod
-    def generate(cls, key_size: Literal[2048, 3072, 4096] = 2048) -> Self:
+    def generate(cls, key_size: Literal[2048, 3072, 4096] = 3072) -> Self:
         """Generate a new RSA key pair.
 
         Args:
-            key_size: The size of the key in bits.
+            key_size: The size of the key in bits. Only use 2048 for a system that cannot
+                      use a larger key.
         """
         if key_size < cls._MIN_BITS:
             raise InvalidKeyError(f"RSA key must have {cls._MIN_BITS} bits or more")

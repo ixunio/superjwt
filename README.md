@@ -137,18 +137,18 @@ By default, the issuer and the audience of a token are not checked, because only
 Sign with a private key, and give the public key to whoever verifies your tokens. With a set of keys, each token names its key, so you can replace a key without refusing the tokens that are still valid:
 
 ```python
-from superjwt import Alg, KeySet, OKPKey, decode_with_key_set, encode
+from superjwt import Alg, ECKey, KeySet, decode_with_key_set, encode
 
-old_key, new_key = OKPKey.generate("Ed25519"), OKPKey.generate("Ed25519")
+old_key, new_key = ECKey.generate("P-384"), ECKey.generate("P-384")
 old_key.kid, new_key.kid = "2026-11", "2026-12"
 
-compact = encode({"sub": "John Doe"}, new_key, Alg.Ed25519)
+compact = encode({"sub": "John Doe"}, new_key, Alg.ES384)
 
 # the document to publish: the public keys, in the standard format (JWKS)
 published = KeySet([new_key, old_key]).to_jwks()
 
 # in the application that verifies the tokens
-keys = KeySet.from_jwks(published, algorithms=[Alg.Ed25519])
+keys = KeySet.from_jwks(published, algorithms=[Alg.ES384])
 print(decode_with_key_set(compact, keys).sub)
 #> John Doe
 ```

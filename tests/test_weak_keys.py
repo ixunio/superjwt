@@ -193,7 +193,11 @@ class TestRSA:
         for generate in (RSAKey.generate, Alg.RS256.get_instance().generate_key):
             with pytest.raises(InvalidKeyError, match="2048 bits or more"):
                 generate(1024)
-        assert RSAKey.generate()._get_public_key_obj().key_size == 2048
+
+    def test_size_of_a_generated_key(self):
+        for generate in (RSAKey.generate, Alg.RS256.get_instance().generate_key):
+            assert generate()._get_public_key_obj().key_size == 3072
+            assert generate(2048)._get_public_key_obj().key_size == 2048
 
     @pytest.mark.parametrize("allow_weak", [False, True])
     @pytest.mark.parametrize(

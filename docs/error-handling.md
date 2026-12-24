@@ -257,12 +257,12 @@ Raised by `decode_with_key_set()` when the `kid` of the token is not in the [key
 from superjwt import Alg, ECKey, KeySet, decode_with_key_set, encode
 from superjwt.exceptions import UnknownKeyError
 
-key = ECKey.generate("P-256")
+key = ECKey.generate("P-384")
 key.kid = "2026-11"
-other_key = ECKey.generate("P-256")
+other_key = ECKey.generate("P-384")
 other_key.kid = "2026-12"
 
-compact = encode({"sub": "user"}, other_key, Alg.ES256)
+compact = encode({"sub": "user"}, other_key, Alg.ES384)
 
 try:
     decode_with_key_set(compact, KeySet([key]))

@@ -1367,9 +1367,9 @@ from superjwt import Alg, ECKey, decode, encode
 
 key = ECKey.import_key(Path("private-key.pem").read_bytes())
 
-compact = encode({"sub": "user123"}, key, Alg.ES256)
+compact = encode({"sub": "user123"}, key, Alg.ES384)
 
-decoded = decode(compact, key, Alg.ES256)  # (1)
+decoded = decode(compact, key, Alg.ES384)  # (1)
 ```
 
 1. When importing a private key, the public key is derived automatically. You can then use this key instance for both encoding and decoding.
@@ -1417,7 +1417,7 @@ from superjwt import Alg, ECKey, decode
 
 key = ECKey.import_public_key(Path("public-key.pem").read_bytes())
 
-decoded = decode(compact, key, Alg.ES256)  # (1)
+decoded = decode(compact, key, Alg.ES384)  # (1)
 ```
 
 1. A public key can only verify a token, not create one.

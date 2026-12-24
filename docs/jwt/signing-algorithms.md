@@ -12,7 +12,7 @@ At a high level there are two categories:
 
 /// tip | Quick recommendations
 - **Single service / monolith**: start with `HS256` and a strong random secret.
-- **Many independent verifiers** (microservices, third parties): prefer `Ed25519` (or `Ed448`) when available; otherwise `ES256`; otherwise `RS256`.
+- **Many independent verifiers** (microservices, third parties): prefer `ES384` when available; otherwise `PS256` or `RS256` with a key of 3072 bits.
 ///
 
 ---
@@ -106,6 +106,12 @@ The main operational footgun with ECDSA is that signing requires a fresh per-sig
 | **ES384** | ECDSA using P-384 and SHA-384 | EC Key Pair | P-384 |
 | **ES512** | ECDSA using P-521 and SHA-512 | EC Key Pair | P-521 |
 
+/// warning | Elliptic curves of 256 bits
+Choose `ES384` for a new key, rather than `ES256`, `ES256K` or `Ed25519`. In December 2026, the German cybersecurity agency (BSI) [advised](https://www.bsi.bund.de/DE/Service-Navi/Presse/Alle-Meldungen-News/Meldungen/2026/KI-Modelle_Kryptografie_261215.html) to replace elliptic curves of 256 bits with curves of at least 384 bits, wherever post-quantum cryptography cannot be used soon.
+
+This is a precaution: the agency sees no acute danger. SuperJWT still signs and verifies with these algorithms, without any warning, and many identity providers use them.
+///
+
 ### 3. EdDSA (Edwards-curve Digital Signature Algorithm)
 
 EdDSA is a modern signature scheme designed to avoid common pitfalls (notably, it’s deterministic rather than relying on per-signature randomness like ECDSA).
@@ -135,10 +141,11 @@ If you’re choosing among asymmetric families, it helps to think in terms of in
 **ECDSA (`ES256`/`ES384`/`ES512`)**
 
 - ✅ Smaller keys and signatures than RSA for comparable security.
+- ✅ `ES384` is widely supported, with a curve larger than 256 bits.
 - ❌ Requires high-quality per-signature randomness (a nonce). Bugs or nonce reuse can leak the private key.
 - ❌ Verification speed is slower than RSA, especially for ES256K, ES384, and ES512, so verify-heavy workloads may not benefit.
 
-**EdDSA (`Ed25519`/`Ed448`)** 👍👍👍
+**EdDSA (`Ed25519`/`Ed448`)**
 
 - ✅ Deterministic and compact signatures.
 - ✅ Fast signing.
@@ -175,8 +182,8 @@ There isn’t a single "best" algorithm for every deployment. Good defaults depe
 
 These are strong, commonly safe defaults:
 
-- **Best default asymmetric**: `Ed25519` - fast, compact signatures, strong modern design.
-- **Best asymmetric for broad enterprise interoperability**: `RS256` (or `PS256` if supported) - widely supported, but with large signatures that are slow to make.
+- **Best default asymmetric**: `ES384` - compact signatures, and a curve that is [larger than 256 bits](#2-ecdsa-elliptic-curve-digital-signature-algorithm).
+- **Best asymmetric for broad enterprise interoperability**: `RS256` (or `PS256` if supported) - widely supported, but with large signatures that are slow to make. Use a key of 3072 bits.
 - **Best symmetric**: `HS256` - simplest and fastest, but only appropriate when sharing a secret across verifiers is acceptable.
 
 When in doubt, decide based on:
@@ -204,9 +211,9 @@ Real performance depends on hardware and crypto backends, but this table capture
 If you just need a "good enough" decision quickly:
 
 - If **one service both issues and verifies** (or you fully trust every verifier), choose `HS256`.
-- If **many services verify** and you want to avoid sharing a single secret, choose `Ed25519` (or `ES256`).
+- If **many services verify** and you want to avoid sharing a single secret, choose `ES384`.
 - If you need **maximum compatibility with existing JWT consumers**, choose `RS256` (or `PS256` if supported).
-- If you care about **small tokens** (cookies, mobile), prefer `HS256` or `Ed25519` over RSA.
+- If you care about **small tokens** (cookies, mobile), prefer `HS256` or `ES384` over RSA.
 
 ---
 
@@ -235,7 +242,8 @@ Good algorithm choice helps, but most JWT failures in real systems come from con
 2. **Use strong keys**
 
       - HMAC: generate at least 256 bits of randomness (32 bytes) and treat it like a password that must never leak.
-      - RSA: use at least 2048-bit keys (3072+ is a common upgrade path for long-lived deployments).
+      - RSA: use 3072-bit keys. Only use 2048 bits for a system that cannot use a larger key.
+      - Elliptic curves: use `ES384` for a new key.
 
 3. **Protect private keys**
 

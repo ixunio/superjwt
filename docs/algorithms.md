@@ -22,7 +22,7 @@ These are the JWS signature algorithms that can be used to sign and verify a JWT
 | `Ed448`<br><small>EdDSA using Ed448 curve</small> | `OKP`<br><small>Octet Key Pair</small> | `OKPKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 9864](https://datatracker.ietf.org/doc/html/rfc9864) |
 
 /// tip | Which algorithm to choose?
-TL;DR: use `Ed25519` for asymmetric, `HS256` for symmetric!
+TL;DR: use `ES384` for asymmetric, `HS256` for symmetric!
 
 See [What is best, and why?](./jwt/signing-algorithms.md#what-is-best-and-why)
 ///
@@ -151,26 +151,6 @@ Compatible with RSA signature algorithms: `RS256`, `RS384`, `RS512`, `PS256`, `P
 /// details | View code
     type: example
 
-/// tab | 2048-bit
-```python title="with Python"
-from superjwt import RSAKey
-
-key = RSAKey.generate(2048)
-
-print(key.private_key)
-#> b'-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9...CQZaE0rgg8=\n-----END PRIVATE KEY-----\n'
-
-print(key.public_key)
-#> b'-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQ...IDAQAB\n-----END PUBLIC KEY-----\n'
-```
-```bash title="with Bash"
-# generate a 2048 bits RSA private key in PKCS#8 format
-openssl genpkey -algorithm RSA -out private_key_rsa.pem -pkeyopt rsa_keygen_bits:2048
-
-# generate the public key
-openssl pkey -pubout -in private_key_rsa.pem -out public_key_rsa.pem
-```
-///
 /// tab | 3072-bit
 ```python title="with Python"
 from superjwt import RSAKey
@@ -211,11 +191,31 @@ openssl genpkey -algorithm RSA -out private_key_rsa.pem -pkeyopt rsa_keygen_bits
 openssl pkey -pubout -in private_key_rsa.pem -out public_key_rsa.pem
 ```
 ///
+/// tab | 2048-bit
+```python title="with Python"
+from superjwt import RSAKey
+
+key = RSAKey.generate(2048)
+
+print(key.private_key)
+#> b'-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9...CQZaE0rgg8=\n-----END PRIVATE KEY-----\n'
+
+print(key.public_key)
+#> b'-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQ...IDAQAB\n-----END PUBLIC KEY-----\n'
+```
+```bash title="with Bash"
+# generate a 2048 bits RSA private key in PKCS#8 format
+openssl genpkey -algorithm RSA -out private_key_rsa.pem -pkeyopt rsa_keygen_bits:2048
+
+# generate the public key
+openssl pkey -pubout -in private_key_rsa.pem -out public_key_rsa.pem
+```
+///
 
 /// warning | RSA Key Sizes
-- **2048 bits**: A widely accepted minimum standard for many years, but it will be deprecated in 2030.
-- **3072 bits**: Offers a higher security level and is recommended for strong, long-term security.
-- **4096 bits**: Provides even greater long-term security but requires significantly more processing power.
+- **3072 bits**: The default, and the size to choose for a new key.
+- **4096 bits**: A higher security level, but signing takes significantly more processing power.
+- **2048 bits**: The smallest size that is accepted. Only use it for a system that cannot use a larger key.
 ///
 
 ///
@@ -223,11 +223,32 @@ openssl pkey -pubout -in private_key_rsa.pem -out public_key_rsa.pem
 
 #### Elliptic Curve (ECDSA)
 
-Compatible with these ECDSA signature algorithms: `ES256`, `ES256K`, `ES384`, and `ES512`.
+Compatible with these ECDSA signature algorithms: `ES256`, `ES256K`, `ES384`, and `ES512`. Choose `ES384` for a new key, see [why](./jwt/signing-algorithms.md#what-is-best-and-why).
 
 /// details | View code
     type: example
 
+/// tab | ES384 with<br>`secp384r1` curve
+```python title="with Python"
+from superjwt import Alg
+
+jws_alg = Alg.ES384.get_instance()
+key = jws_alg.generate_key()
+
+print(key.private_key)
+#> b'-----BEGIN PRIVATE KEY-----\nMIG2AgEAMBAGByqGSM...OeQp9Vu15j3M=\n-----END PRIVATE KEY-----\n'
+
+print(key.public_key)
+#> b'-----BEGIN PUBLIC KEY-----\nMHYwEAYHKo...XcAznkKfVbteY9z\n-----END PUBLIC KEY-----\n'
+```
+```bash title="with Bash"
+# generate a private key for ECDSA with secp384r1 curve
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out private_key_p384.pem
+
+# generate the public key
+openssl pkey -pubout -in private_key_p384.pem -out public_key_p384.pem
+```
+///
 /// tab | ES256 with<br>`secp256r1` curve
 ```python title="with Python"
 from superjwt import Alg
@@ -268,27 +289,6 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:secp256k1 -out private_
 
 # generate the public key
 openssl pkey -pubout -in private_key_secp256k1.pem -out public_key_secp256k1.pem
-```
-///
-/// tab | ES384 with<br>`secp384r1` curve
-```python title="with Python"
-from superjwt import Alg
-
-jws_alg = Alg.ES384.get_instance()
-key = jws_alg.generate_key()
-
-print(key.private_key)
-#> b'-----BEGIN PRIVATE KEY-----\nMIGEAgEAMBAGByqGSM...QYnLhTnBnCKLQMe\n-----END PRIVATE KEY-----\n'
-
-print(key.public_key)
-#> b'-----BEGIN PUBLIC KEY-----\nMFkwEwYHKo...jnBeBPp/f8HA==\n-----END PUBLIC KEY-----\n'
-```
-```bash title="with Bash"
-# generate a private key for ECDSA with secp384r1 curve
-openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out private_key_p384.pem
-
-# generate the public key
-openssl pkey -pubout -in private_key_p384.pem -out public_key_p384.pem
 ```
 ///
 /// tab | ES512 with<br>`secp521r1` curve
@@ -401,20 +401,20 @@ claims = decode(compact, verifying_key, Alg.RS256)
 A JWK is a key written in JSON ([RFC 7517](https://www.rfc-editor.org/rfc/rfc7517)). `import_jwk()` reads one, given as a `dict` or as its JSON text, and `export_jwk()` writes one:
 
 ```python
-from superjwt import Alg, OKPKey, decode, encode, export_jwk, import_jwk, jwk_thumbprint
+from superjwt import Alg, ECKey, decode, encode, export_jwk, import_jwk, jwk_thumbprint
 
-key = OKPKey.generate("Ed25519")
+key = ECKey.generate("P-384")
 key.kid = jwk_thumbprint(key)  # a name that only depends on the key (RFC 7638)
 
 public_jwk = export_jwk(key)
 print(public_jwk)
 #> {
-#>     'kty': 'OKP', 'crv': 'Ed25519', 'x': 'hYd3QyBrwT6xlGm...',
-#>     'kid': 'Zpq8vJ0YzGvEX1f...', 'alg': 'Ed25519', 'use': 'sig'
+#>     'kty': 'EC', 'crv': 'P-384', 'x': 'hYd3QyBrwT6xlGm...', 'y': 'Q0mWc9TzVb2nKfe...',
+#>     'kid': 'Zpq8vJ0YzGvEX1f...', 'alg': 'ES384', 'use': 'sig'
 #> }
 
-compact = encode({"sub": "user"}, key, Alg.Ed25519)
-claims = decode(compact, import_jwk(public_jwk), Alg.Ed25519)
+compact = encode({"sub": "user"}, key, Alg.ES384)
+claims = decode(compact, import_jwk(public_jwk), Alg.ES384)
 ```
 
 /// warning | The private part
@@ -436,15 +436,15 @@ A key keeps three members of its JWK, which you can also set on a key that comes
 With several keys, each key has a name, its `kid`, and each token says in its headers which key signed it. `decode_with_key_set()` finds the key in a set that you trust:
 
 ```python
-from superjwt import Alg, KeySet, OKPKey, decode_with_key_set, encode
+from superjwt import Alg, ECKey, KeySet, decode_with_key_set, encode
 
-old_key = OKPKey.generate("Ed25519")
+old_key = ECKey.generate("P-384")
 old_key.kid = "2026-11"
-new_key = OKPKey.generate("Ed25519")
+new_key = ECKey.generate("P-384")
 new_key.kid = "2026-12"
 
 # encode() writes the 'kid' of the key in the headers
-compact = encode({"sub": "user"}, new_key, Alg.Ed25519)
+compact = encode({"sub": "user"}, new_key, Alg.ES384)
 
 # tokens signed with the old key are valid until you remove it from the set
 keys = KeySet([new_key, old_key])
@@ -452,7 +452,7 @@ claims = decode_with_key_set(compact, keys)
 
 # what you publish for the services that verify your tokens, without any private part
 print(keys.to_jwks())
-#> {'keys': [{'kty': 'OKP', 'crv': 'Ed25519', 'x': '...', 'kid': '2026-12', ...}, ...]}
+#> {'keys': [{'kty': 'EC', 'crv': 'P-384', 'x': '...', 'y': '...', 'kid': '2026-12', ...}, ...]}
 ```
 
 A token only chooses a key by its name. The algorithm is the one of the key, not the one that the token asks for, so set `key.alg` on RSA keys and HMAC secrets, which fit several. A key or an address written in the token (`jwk`, `jku`, `x5c`, `x5u`) is never used. A token without `kid` is only accepted if the set has a single key, and a token with a `kid` only if a key of the set has this name.
