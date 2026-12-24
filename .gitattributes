@@ -1,0 +1,2 @@
+# test vectors are copies of files made elsewhere: GitHub folds them in a diff
+tests/vectors/*.json linguist-generated

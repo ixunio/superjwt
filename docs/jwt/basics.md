@@ -163,7 +163,7 @@ graph TD
 3. Check that the `alg` of the header is this algorithm, and refuse the token otherwise.
 4. Verify the signature over `encoded_header.encoded_payload`, exactly as it was received:
    - With HMAC, compute the signature again with the secret, and compare the two in constant time.
-   - With RSA, ECDSA and EdDSA, verify it with the public key.
+   - With RSA, ECDSA, EdDSA and ML-DSA, verify it with the public key.
 5. Only then decode the payload, and check its claims: is the token expired, does it come from
    the expected issuer, is it meant for this application?
 
@@ -209,6 +209,8 @@ If you store JWTs in browsers, be deliberate about your threat model:
 
 - **HTTP-only cookies** reduce exposure to XSS (but you must handle CSRF).
 - **Web storage** (localStorage/sessionStorage) is easier but exposes tokens to XSS.
+
+A cookie has 4096 bytes at most, and servers limit the size of the headers: see [Long Tokens in Headers and Cookies](signing-algorithms.md#long-tokens-in-headers-and-cookies).
 
 ---
 

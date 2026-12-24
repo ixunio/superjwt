@@ -40,6 +40,8 @@ keywords = [
     "oauth",
     "bearer",
     "jose",
+    "ml-dsa",
+    "post-quantum",
     "pydantic",
 ]
 

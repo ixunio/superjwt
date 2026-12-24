@@ -20,9 +20,12 @@ These are the JWS signature algorithms that can be used to sign and verify a JWT
 | `EdDSA`<br><small>EdDSA signature algorithms<br>(deprecated, use Ed25519 or Ed448)</small> | `OKP`<br><small>Octet Key Pair</small> | `OKPKey`<br><small>asymmetric</small> | ![No](https://img.shields.io/badge/-No-red) | [RFC 8037](https://datatracker.ietf.org/doc/html/rfc8037)<br><em><small>(deprecated)</small></em> |
 | `Ed25519`<br><small>EdDSA using Ed25519 curve</small> | `OKP`<br><small>Octet Key Pair</small> | `OKPKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 9864](https://datatracker.ietf.org/doc/html/rfc9864) |
 | `Ed448`<br><small>EdDSA using Ed448 curve</small> | `OKP`<br><small>Octet Key Pair</small> | `OKPKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 9864](https://datatracker.ietf.org/doc/html/rfc9864) |
+| `ML-DSA-44`<br><small>ML-DSA, security category 2</small> | `AKP`<br><small>Algorithm Key Pair</small> | `AKPKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 9964](https://datatracker.ietf.org/doc/html/rfc9964) |
+| `ML-DSA-65`<br><small>ML-DSA, security category 3</small> | `AKP`<br><small>Algorithm Key Pair</small> | `AKPKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 9964](https://datatracker.ietf.org/doc/html/rfc9964) |
+| `ML-DSA-87`<br><small>ML-DSA, security category 5</small> | `AKP`<br><small>Algorithm Key Pair</small> | `AKPKey`<br><small>asymmetric</small> | ![Yes](https://img.shields.io/badge/-Yes-success) | [RFC 9964](https://datatracker.ietf.org/doc/html/rfc9964) |
 
 /// tip | Which algorithm to choose?
-TL;DR: use `HS256` for symmetric, and `ES384` for asymmetric, or the faster `Ed448` if every application that verifies your tokens supports it!
+TL;DR: use `HS256` for symmetric, and `ES384` for asymmetric, or the faster `Ed448` if every application that verifies your tokens supports it! `ML-DSA-65` resists quantum computers, but its tokens are [long](./jwt/signing-algorithms.md#long-tokens-in-headers-and-cookies).
 
 See [Which Algorithm to Choose](./jwt/signing-algorithms.md#which-algorithm-to-choose)
 ///
@@ -367,6 +370,89 @@ openssl pkey -pubout -in private_key_ed25519.pem -out public_key_ed25519.pem
 
 ///
 
+#### Algorithm Key Pair (ML-DSA)
+
+Compatible with these signature algorithms, which resist quantum computers: `ML-DSA-44`, `ML-DSA-65`, and `ML-DSA-87`. Choose `ML-DSA-65` for a new key, see [why](./jwt/signing-algorithms.md#ml-dsa).
+
+/// details | View code
+    type: example
+
+/// tab | ML-DSA-65
+```python title="with Python"
+from superjwt import Alg
+
+jws_alg = Alg.ML_DSA_65.get_instance()
+key = jws_alg.generate_key()
+
+print(key.private_key)
+#> b'-----BEGIN PRIVATE KEY-----\nMDQCAQAwCwYJYIZIAWUDBAMS...kvPw0+L/dlgZ\n-----END PRIVATE KEY-----\n'
+
+print(key.public_key)
+#> b'-----BEGIN PUBLIC KEY-----\nMIIHsjALBglghkgBZQMEAxID...81OXQRes9NNl\n-----END PUBLIC KEY-----\n'
+```
+```bash title="with Bash"
+# generate an ML-DSA-65 private key, with OpenSSL 3.5 or later
+openssl genpkey -algorithm ML-DSA-65 -provparam ml-dsa.output_formats=seed-only -out private_key_ml_dsa_65.pem
+
+# generate the public key
+openssl pkey -pubout -in private_key_ml_dsa_65.pem -out public_key_ml_dsa_65.pem
+```
+///
+/// tab | ML-DSA-44
+```python title="with Python"
+from superjwt import Alg
+
+jws_alg = Alg.ML_DSA_44.get_instance()
+key = jws_alg.generate_key()
+
+print(key.private_key)
+#> b'-----BEGIN PRIVATE KEY-----\nMDQCAQAwCwYJYIZIAWUDBAMR...rl75SiA+Lz2E\n-----END PRIVATE KEY-----\n'
+
+print(key.public_key)
+#> b'-----BEGIN PUBLIC KEY-----\nMIIFMjALBglghkgBZQMEAxED...LYCizOx4fuI=\n-----END PUBLIC KEY-----\n'
+```
+```bash title="with Bash"
+# generate an ML-DSA-44 private key, with OpenSSL 3.5 or later
+openssl genpkey -algorithm ML-DSA-44 -provparam ml-dsa.output_formats=seed-only -out private_key_ml_dsa_44.pem
+
+# generate the public key
+openssl pkey -pubout -in private_key_ml_dsa_44.pem -out public_key_ml_dsa_44.pem
+```
+///
+/// tab | ML-DSA-87
+```python title="with Python"
+from superjwt import Alg
+
+jws_alg = Alg.ML_DSA_87.get_instance()
+key = jws_alg.generate_key()
+
+print(key.private_key)
+#> b'-----BEGIN PRIVATE KEY-----\nMDQCAQAwCwYJYIZIAWUDBAMT...q56+bea/RHl8\n-----END PRIVATE KEY-----\n'
+
+print(key.public_key)
+#> b'-----BEGIN PUBLIC KEY-----\nMIIKMjALBglghkgBZQMEAxMD...d0DnV7XgcQ==\n-----END PUBLIC KEY-----\n'
+```
+```bash title="with Bash"
+# generate an ML-DSA-87 private key, with OpenSSL 3.5 or later
+openssl genpkey -algorithm ML-DSA-87 -provparam ml-dsa.output_formats=seed-only -out private_key_ml_dsa_87.pem
+
+# generate the public key
+openssl pkey -pubout -in private_key_ml_dsa_87.pem -out public_key_ml_dsa_87.pem
+```
+///
+
+///
+
+/// warning | A key made by OpenSSL
+The private key must only have its *seed*, which is what `seed-only` asks for above. Without this option, OpenSSL also writes what it computes from the seed, and `cryptography` does not read the file. To convert such a key:
+
+```bash
+openssl pkey -in key.pem -provparam ml-dsa.output_formats=seed-only -out seed.pem
+```
+///
+
+ML-DSA needs OpenSSL 3.5 or later in `cryptography`. The packages of PyPI have it, but those of a Linux distribution can use an older one: `AKPKey.generate()` then raises an [`AlgorithmNotSupportedError`](error-handling.md#algorithmnotsupportederror), and the other algorithms still work.
+
 ### Load and Write Keys 📂
 
 `encode()` and `decode()` take a key as its text, but then they read and check it each time. Load it once, when your application starts: with an RSA private key, a token is signed about 50 times faster.
@@ -386,7 +472,7 @@ verifying_key = RSAKey.import_verifying_key(public_pem)
 claims = decode(compact, verifying_key, Alg.RS256)
 ```
 
-`RSAKey`, `ECKey` and `OKPKey` have the same methods:
+`RSAKey`, `ECKey`, `OKPKey` and `AKPKey` have the same methods:
 
 - `import_signing_key()` loads a private key, and `import_verifying_key()` a public one. An `OctKey`, which is an HMAC secret, has both too, and they do the same.
 - `export_private_key_pem()` and `export_public_key_pem()` write a key in PEM format.

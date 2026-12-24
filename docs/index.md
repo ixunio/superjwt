@@ -63,7 +63,7 @@ pip install superjwt
 
 ### 🔏 JWT Secure Encoding & Decoding
 
-- Sign and verify your JWT/JWS content with the algorithm of your choice!<br>All current state-of-the-art [algorithms](./algorithms.md) are implemented: `HMAC`, `RSA-PKCS1`, `RSA-PSS`, `ECDSA`, and `EdDSA`.
+- Sign and verify your JWT/JWS content with the algorithm of your choice!<br>All current state-of-the-art [algorithms](./algorithms.md) are implemented: `HMAC`, `RSA-PKCS1`, `RSA-PSS`, `ECDSA`, `EdDSA`, and `ML-DSA`, which resists quantum computers.
 - Inspect your token without verification or validation for testing and debugging purposes.
 - Generate your own keys, compatible with the selected algorithms.
 - Use [several keys](./algorithms.md#key-sets-and-key-rotation), for key rotation or for the published keys (JWKS) of an identity provider.

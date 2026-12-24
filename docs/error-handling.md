@@ -499,7 +499,7 @@ except InvalidAlgorithmError as e:
 ### `AlgorithmNotSupportedError`
 <small>*inherits from `InvalidAlgorithmError`*</small>
 
-Raised for `EdDSA`, an algorithm name that exists in the specification but that the library does not support: [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864) replaced it by `Ed25519` and `Ed448`.
+Raised for `EdDSA`, an algorithm name that exists in the specification but that the library does not support: [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864) replaced it by `Ed25519` and `Ed448`. Also raised when an ML-DSA key is generated with a version of `cryptography` that [does not have it](algorithms.md#algorithm-key-pair-ml-dsa).
 
 /// details | Code Example
     type: example

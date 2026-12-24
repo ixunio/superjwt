@@ -28,7 +28,7 @@ With powerful Pydantic validation features.
 
 ## Overview & Installation
 
-SuperJWT is a minimalist JWT library for Python 3.11+ that combines the simplicity of JWT encoding/decoding with the power of [Pydantic](https://docs.pydantic.dev/latest/) validation. It signs and verifies tokens (JWS) with HMAC and asymmetric algorithms (RSA, ECDSA, EdDSA), checks their dates, reads and publishes keys (JWK and JWKS), and supports detached payloads, integer or float timestamps, and another current time for your tests.
+SuperJWT is a minimalist JWT library for Python 3.11+ that combines the simplicity of JWT encoding/decoding with the power of [Pydantic](https://docs.pydantic.dev/latest/) validation. It signs and verifies tokens (JWS) with HMAC and asymmetric algorithms (RSA, ECDSA, EdDSA, and ML-DSA, which resists quantum computers), checks their dates, reads and publishes keys (JWK and JWKS), and supports detached payloads, integer or float timestamps, and another current time for your tests.
 
 **Key Features:**
 

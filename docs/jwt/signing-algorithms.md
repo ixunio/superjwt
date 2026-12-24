@@ -6,7 +6,7 @@ The signature of a token proves who made it, and that nobody has changed it sinc
 There are two kinds of algorithms:
 
 - **Symmetric** (HMAC): the same secret signs and verifies.
-- **Asymmetric** (RSA, ECDSA, EdDSA): a private key signs, and a public key verifies.
+- **Asymmetric** (RSA, ECDSA, EdDSA, ML-DSA): a private key signs, and a public key verifies.
 
 ---
 
@@ -18,6 +18,7 @@ There are two kinds of algorithms:
 | Other services, or other companies | `ES384` | They only have the public key, so they cannot make a token |
 | The same, when all of them use SuperJWT or a library that supports `Ed448` | `Ed448` | Tokens are verified twice as fast as with `ES384`, and the curve is larger |
 | A system that does not support `ES384` | `RS256`, with a key of 3072 bits | Supported almost everywhere |
+| Applications that must already resist [quantum computers](#quantum-computers) | `ML-DSA-65` | But a token has 4600 characters: read [Long Tokens](#long-tokens-in-headers-and-cookies) first |
 
 When you verify the tokens of an identity provider, use the algorithm that it chose: see [The Published Keys of an Identity Provider](../algorithms.md#the-published-keys-of-an-identity-provider).
 
@@ -85,6 +86,24 @@ Only the application that signs has the private key. You can give the public key
 - Few libraries support `Ed448` under this name. In December 2026, `joserfc` and `jwcrypto` read these tokens, but `PyJWT`, `python-jose` and the JavaScript library `jose` do not. All of them read `ES384`.
 - `EdDSA` is the former name of both ([RFC 9864](https://www.rfc-editor.org/rfc/rfc9864)). SuperJWT refuses a token that uses it.
 
+### ML-DSA
+
+| Algorithm | Public key | Signature | [Security category](https://csrc.nist.gov/pubs/fips/204/final) |
+|---|---|---|---|
+| `ML-DSA-44` | 1312 bytes | 2420 bytes | 2 |
+| `ML-DSA-65` | 1952 bytes | 3309 bytes | 3 |
+| `ML-DSA-87` | 2592 bytes | 4627 bytes | 5, the highest |
+
+These algorithms resist [quantum computers](#quantum-computers) ([RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)). They are fast, but their tokens are [long](#long-tokens-in-headers-and-cookies).
+
+- **Choose `ML-DSA-65`**, the default of `AKPKey.generate()`.
+- `ML-DSA-44` has the shortest tokens, the only ones that fit in a cookie.
+- `ML-DSA-87` is for rules that ask for the highest category, such as the American ones for national security systems (CNSA 2.0).
+- Few libraries support them. In December 2026, `jwcrypto` and the JavaScript library `jose` read these tokens, but `PyJWT` and `joserfc` do not yet.
+- They are recent. The German and French cybersecurity agencies (BSI and ANSSI) ask to sign with a classic algorithm as well, so that a token stays safe if a fault is found in one of the two. The way to do it in a token is still [a draft](https://datatracker.ietf.org/doc/draft-ietf-jose-pq-composite-sigs/), so SuperJWT does not have it.
+
+To make a key, see [Algorithm Key Pair](../algorithms.md#algorithm-key-pair-ml-dsa).
+
 ---
 
 ## Curves of 256 Bits
@@ -107,9 +126,59 @@ A large quantum computer could find a private key from its public key. None exis
 
 - **HMAC is not concerned.** You can keep `HS256`, `HS384` and `HS512`.
 - **RSA, ECDSA and EdDSA will all have to be replaced**, whatever the size of the key. The American standards institute (NIST) [plans](https://csrc.nist.gov/pubs/ir/8547/final) to deprecate them after 2030 and to disallow them after 2035, and [has announced](https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security) an earlier timeline.
-- **ML-DSA will replace them** for tokens ([RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)). Its signatures are long: a token has more than 3000 characters. SuperJWT does not support it yet.
+- **[ML-DSA](#ml-dsa) replaces them.** SuperJWT supports it.
 
-To be ready, give a name to your keys and verify with a [key set](../algorithms.md#key-sets-and-key-rotation): you can then change the algorithm without refusing the tokens that are still valid.
+Whoever finds a private key can only use it as long as you accept its tokens. So nothing that is signed today is at risk later, and you can keep your algorithm for now, unless you must follow rules that say otherwise. But be ready:
+
+1. Give a name to your keys and verify with a [key set](../algorithms.md#key-sets-and-key-rotation). You can then add an ML-DSA key, sign with it, and remove the former key when its last token has expired.
+2. Check that everything between your applications accepts [long tokens](#long-tokens-in-headers-and-cookies).
+
+---
+
+## Long Tokens in Headers and Cookies
+
+With a few claims, a token has 300 characters with `ES384`, but **3400 with `ML-DSA-44`, 4600 with `ML-DSA-65` and 6300 with `ML-DSA-87`**. Nearly all of it is the signature. This is more than some programs accept:
+
+| Where | Usual limit | What fits |
+|---|---|---|
+| A [cookie](https://www.rfc-editor.org/rfc/rfc6265#section-6.1) | 4096 bytes, with its name and attributes | Only `ML-DSA-44`, with few claims |
+| A header, with [nginx](https://nginx.org/en/docs/http/ngx_http_core_module.html#large_client_header_buffers) or [Apache](https://httpd.apache.org/docs/current/mod/core.html#limitrequestfieldsize) | 8 KB for each header | One token of any size, with few claims |
+| All the headers, with [Node.js](https://nodejs.org/api/cli.html#--max-http-header-sizesize) or [Uvicorn](https://uvicorn.dev/settings/) (`h11`) | 16 KB together | One token of any size, but not always two |
+| SuperJWT | 16 KB for each token, see [`set_max_token_bytes()`](../user-guide.md#token-size-limits) | One token of any size |
+
+A browser ignores a cookie that is too long, without any error. A server refuses a header that is too long, often with the status `431` or `400`.
+
+**In an `Authorization` header**, a single ML-DSA token usually works:
+
+- Try it through every proxy and load balancer that you use, with a token as long as your longest one. Raise the limits that are too low.
+- Send a single token in each request, and keep its claims short.
+
+**In a cookie**, do not put an ML-DSA token. The application that reads a cookie is the one that wrote it, so it does not need a public key:
+
+- Keep the token on the server, and only put a random session number in the cookie.
+- Or verify the long token once, when the user signs in, then write your own short token with `HS256`, which resists quantum computers too:
+
+```python
+from superjwt import AKPKey, Alg, JWTClaims, OctKey, decode, encode
+
+# the sign-in service has the private key, and your application the public key
+sign_in_key = AKPKey.generate("ML-DSA-65")
+long_token = encode({"sub": "john"}, sign_in_key, Alg.ML_DSA_65)
+public_key = sign_in_key.get_public_key()
+
+# in your application, with a secret that only it has
+session_key = OctKey.generate()
+user = decode(long_token, public_key, Alg.ML_DSA_65)
+session = JWTClaims(sub=user.sub).with_issued_at().with_expiration(minutes=15)
+cookie = encode(session, session_key, Alg.HS256)
+
+print(len(long_token), len(cookie))
+#> 4475 145
+```
+
+- If the token itself must be in the cookie, use `ML-DSA-44` and check its length. Cutting a token into several cookies is possible, but they still count together in the limit of the headers.
+
+Compressing a token or [detaching its payload](../user-guide.md#detached-payload) does not help, because the signature is what is long.
 
 ---
 
@@ -126,6 +195,9 @@ The length is the one of a token with five usual claims. The times are for one s
 | `Ed448` | 114 | 324 | 0.12 | 0.13 |
 | `ES512` | 132 | 348 | 0.17 | 0.32 |
 | `RS256`, `PS256` with 3072 bits | 384 | 684 | 1.4 | 0.03 |
+| `ML-DSA-44` | 2420 | 3405 | 0.12 | 0.03 |
+| `ML-DSA-65` | 3309 | 4590 | 0.2 | 0.05 |
+| `ML-DSA-87` | 4627 | 6348 | 0.25 | 0.1 |
 
 These times are for a key that is already loaded: see [Load and Write Keys](../algorithms.md#load-and-write-keys).
 

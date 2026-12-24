@@ -133,7 +133,7 @@ If the signature is correct, the token has not been tampered with and was signed
 ### Security Implications
 
 - **Integrity**: The signature ensures that the header and payload have not been modified.
-- **Authentication**: The issuer of the token has the shared secret (HMAC), or the private key (RSA, ECDSA, EdDSA). Whoever sends the token can have copied it.
+- **Authentication**: The issuer of the token has the shared secret (HMAC), or the private key (RSA, ECDSA, EdDSA, ML-DSA). Whoever sends the token can have copied it.
 - **Non-repudiation**: With asymmetric keys, the issuer cannot deny signing the token.
 
 ---

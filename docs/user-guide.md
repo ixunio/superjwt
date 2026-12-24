@@ -1335,7 +1335,7 @@ except TokenExpiredError as e:
 Unlike HMAC algorithms, which use the same key for encoding and decoding, asymmetric algorithms use a private key to sign tokens and a corresponding public key to verify them.
 
 /// tip | Why Use Asymmetric Algorithms?
-In this scenario, the private key never needs to be shared, while the public key can be distributed widely to many verifiers. This enables scalable architectures (multiple services can verify tokens without access to private keys), easier key rotation and auditability, and support for robust algorithms (RSA, ECDSA, EdDSA) suited for cross‑service and third‑party integrations.
+In this scenario, the private key never needs to be shared, while the public key can be distributed widely to many verifiers. This enables scalable architectures (multiple services can verify tokens without access to private keys), easier key rotation and auditability, and support for robust algorithms (RSA, ECDSA, EdDSA, ML-DSA) suited for cross‑service and third‑party integrations.
 <br><br>See [Asymmetric Algorithms](jwt/signing-algorithms.md#asymmetric-algorithms)
 ///
 
@@ -1391,6 +1391,22 @@ decoded = decode(compact, key, Alg.Ed448)  # (1)
 1. When importing a private key, the public key is derived automatically. You can then use this key instance for both encoding and decoding.
 ///
 
+/// tab | ML-DSA<br>Algorithms
+```python
+from pathlib import Path
+
+from superjwt import AKPKey, Alg, decode, encode
+
+key = AKPKey.import_key(Path("private-key.pem").read_bytes())
+
+compact = encode({"sub": "user123"}, key, Alg.ML_DSA_65)
+
+decoded = decode(compact, key, Alg.ML_DSA_65)  # (1)
+```
+
+1. When importing a private key, the public key is derived automatically. You can then use this key instance for both encoding and decoding.
+///
+
 See [How to generate keys](./algorithms.md#how-to-generate-keys).
 
 ### Decode with a Public Key
@@ -1432,6 +1448,20 @@ from superjwt import Alg, OKPKey, decode
 key = OKPKey.import_public_key(Path("public-key.pem").read_bytes())
 
 decoded = decode(compact, key, Alg.Ed448)  # (1)
+```
+
+1. A public key can only verify a token, not create one.
+///
+
+/// tab | ML-DSA<br>Algorithms
+```python
+from pathlib import Path
+
+from superjwt import AKPKey, Alg, decode
+
+key = AKPKey.import_public_key(Path("public-key.pem").read_bytes())
+
+decoded = decode(compact, key, Alg.ML_DSA_65)  # (1)
 ```
 
 1. A public key can only verify a token, not create one.

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### New (✨)
+
+- The algorithms `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87` ([RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)), which resist quantum computers, with their keys `AKPKey` in PEM and JWK formats ([#113]). `ML-DSA-65` is the default of `AKPKey.generate()`. Its tokens are long, and do not fit in a cookie: see [Long Tokens in Headers and Cookies](https://ixunio.github.io/superjwt/latest/jwt/signing-algorithms/#long-tokens-in-headers-and-cookies)
+
+### Security (🔒)
+
+- An ML-DSA public key is refused as an HMAC secret, also in the format of OpenSSH, which 0.9.0 accepts
+
 ### Changes (♻️)
 
 - `RSAKey.generate()` makes a key of 3072 bits instead of 2048, and so does `generate_key()` of the RSA algorithms. Signing with it is slower, and a token has 170 more characters. A key of 2048 bits is still accepted, and made with `generate(2048)`
@@ -285,6 +293,7 @@ These changes can ask for a change in your code:
 - CI (tests, linter, release)
 
 
+[#113]: https://github.com/ixunio/superjwt/issues/113
 [#100]: https://github.com/ixunio/superjwt/issues/100
 [#99]: https://github.com/ixunio/superjwt/issues/99
 [#98]: https://github.com/ixunio/superjwt/issues/98
