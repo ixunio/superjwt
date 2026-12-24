@@ -107,9 +107,15 @@ The main operational footgun with ECDSA is that signing requires a fresh per-sig
 | **ES512** | ECDSA using P-521 and SHA-512 | EC Key Pair | P-521 |
 
 /// warning | Elliptic curves of 256 bits
-Choose `ES384` for a new key, rather than `ES256`, `ES256K` or `Ed25519`. In December 2026, the German cybersecurity agency (BSI) [advised](https://www.bsi.bund.de/DE/Service-Navi/Presse/Alle-Meldungen-News/Meldungen/2026/KI-Modelle_Kryptografie_261215.html) to replace elliptic curves of 256 bits with curves of at least 384 bits, wherever post-quantum cryptography cannot be used soon.
+Choose `ES384` for a new key, rather than `ES256` (P-256), `ES256K` or `Ed25519`. The curves of 256 bits are being replaced since December 2026, until post-quantum cryptography can be used everywhere:
 
-This is a precaution: the agency sees no acute danger. SuperJWT still signs and verifies with these algorithms, without any warning, and many identity providers use them.
+- The German cybersecurity agency (BSI) [advises](https://www.bsi.bund.de/DE/Service-Navi/Presse/Alle-Meldungen-News/Meldungen/2026/KI-Modelle_Kryptografie_261215.html) curves of at least 384 bits.
+- Google Chrome [will refuse](https://blog.google/security/keeping-https-connections-safe-in-chrome/) the certificates of public websites that depend on a P-256 key of a certificate authority, from March 15, 2027.
+- Cloudflare [is moving](https://blog.cloudflare.com/pq-your-domain/) the website certificates that it manages from P-256 to P-384, by January 15, 2027.
+
+This is a precaution: the BSI sees no acute danger, and what Google and Cloudflare announced is about website certificates, not tokens. SuperJWT still signs and verifies with these algorithms, without any warning, and many identity providers use them.
+
+`ES384` gives more margin, but it is not post-quantum either.
 ///
 
 ### 3. EdDSA (Edwards-curve Digital Signature Algorithm)
@@ -202,7 +208,8 @@ Real performance depends on hardware and crypto backends, but this table capture
 |---|---|---|---|---|
 | HMAC (`HS256/384/512`) | Fastest | Fastest | Small | Excellent |
 | EdDSA (`Ed25519`/`Ed448`) | Fast | Medium | Small | Good (improving) |
-| ECDSA (`ES256/384/512`) | Fast | Medium | Small | Good |
+| ECDSA (`ES256`) | Fast | Medium | Small | Good |
+| ECDSA (`ES384/512`) | Medium | Slow | Small | Good |
 | RSA-PSS (`PS256/384/512`) | Slow | Fast | Large | Medium |
 | RSA v1.5 (`RS256/384/512`) | Slow | Fast | Large | Excellent |
 
