@@ -115,7 +115,9 @@ Choose `ES384` for a new key, rather than `ES256` (P-256), `ES256K` or `Ed25519`
 
 This is a precaution: the BSI sees no acute danger, and what Google and Cloudflare announced is about website certificates, not tokens. SuperJWT still signs and verifies with these algorithms, without any warning, and many identity providers use them.
 
-`ES384` gives more margin, but it is not post-quantum either.
+`Ed448` is not concerned, as its curve is larger: 448 bits. Choose it if every application that verifies your tokens supports it, which is less common than for `ES384`.
+
+Both give more margin, but they are not post-quantum either.
 ///
 
 ### 3. EdDSA (Edwards-curve Digital Signature Algorithm)
