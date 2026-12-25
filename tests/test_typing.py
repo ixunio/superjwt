@@ -1,6 +1,7 @@
 """What a type checker knows of the results. Mypy and pyright read this file too."""
 
 import importlib.resources
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, assert_type
 
@@ -14,6 +15,7 @@ from superjwt import (
     KeySet,
     OctKey,
     OKPKey,
+    RemoteKeySet,
     RSAKey,
     Validation,
     ValidationConfig,
@@ -51,6 +53,9 @@ def test_default_model() -> None:
     claims = decode(TOKEN, KEY, Alg.HS256, validation=Validation.DEFAULT)
     assert_type(claims, JWTClaims)
     assert_type(decode_with_key_set(TOKEN, KEYS), JWTClaims)
+    assert_type(
+        RemoteKeySet("https://example.com", [Alg.RS256]).load, Callable[[], KeySet]
+    )
 
 
 def test_own_model() -> None:

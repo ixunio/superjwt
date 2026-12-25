@@ -6,6 +6,12 @@ Protect the routes of an application with SuperJWT, in several frameworks. They 
 - `<framework>_production.py`: an application that verifies the tokens of an identity provider, with `access_tokens.py`.
 - `sign_tokens.py`: your own login service, instead of an identity provider.
 
+They use `RemoteKeySet`, which comes after SuperJWT 0.9.0. Before the next release, install SuperJWT from this repository:
+
+```bash
+pip install git+https://github.com/ixunio/superjwt
+```
+
 ## Run the Tests
 
 They start each example with a real server and a small identity provider, on your computer only. From the root of the repository:

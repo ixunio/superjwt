@@ -66,7 +66,7 @@ pip install superjwt
 - Sign and verify your JWT/JWS content with the algorithm of your choice!<br>All current state-of-the-art [algorithms](./algorithms.md) are implemented: `HMAC`, `RSA-PKCS1`, `RSA-PSS`, `ECDSA`, `EdDSA`, and `ML-DSA`, which resists quantum computers.
 - Inspect your token without verification or validation for testing and debugging purposes.
 - Generate your own keys, compatible with the selected algorithms.
-- Use [several keys](./algorithms.md#key-sets-and-key-rotation), for key rotation or for the published keys (JWKS) of an identity provider.
+- Use [several keys](./algorithms.md#key-sets-and-key-rotation), for key rotation, or the [published keys](./algorithms.md#the-published-keys-of-an-identity-provider) (JWKS) of an identity provider, which are downloaded and renewed for you.
 - Use detached mode to send your JWT payload separately, while still being able to verify content integrity.
 
 ### 🕰️ Enhanced Time Integrity

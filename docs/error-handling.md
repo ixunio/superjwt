@@ -9,6 +9,7 @@ graph LR
     SJE["SuperJWTError"] --> ITE["InvalidTokenError"]
     SJE --> IAE["InvalidAlgorithmError"]
     SJE --> IKE["InvalidKeyError"]
+    SJE --> KUE["KeysUnavailableError"]
     
     ITE --> SVFE["SignatureVerificationError"]
     ITE --> SEE["SizeExceededError"]
@@ -45,7 +46,8 @@ SuperJWTError
 │               └──── TokenNotYetValidError
 ├──── InvalidAlgorithmError
 │     └──── AlgorithmNotSupportedError
-└──── InvalidKeyError
+├──── InvalidKeyError
+└──── KeysUnavailableError
 ```
 ///
 
@@ -547,6 +549,31 @@ except InvalidKeyError as e:
 ///
 
 It is also raised for a key that is missing, empty or too short to be safe: see [Key Sizes](algorithms.md#key-sizes).
+
+### `KeysUnavailableError`
+<small>*inherits from `SuperJWTError`*</small>
+
+Raised by `decode_with_key_set()` when a [`RemoteKeySet`](algorithms.md#the-published-keys-of-an-identity-provider) has no key to use, because the publisher does not answer or has no correct key.
+
+It is not an `InvalidTokenError`: the token may be good. In a web application, answer `503` instead of `401`, so that the client keeps its token and tries again later.
+
+/// details | Code Example
+    type: example
+
+```python
+from superjwt import Alg, RemoteKeySet
+from superjwt.exceptions import KeysUnavailableError
+
+# this address does not exist
+keys = RemoteKeySet("https://login.invalid/keys.json", [Alg.RS256])
+
+try:
+    keys.load()
+except KeysUnavailableError as e:
+    print(e)
+    #> Published keys cannot be downloaded: <urlopen error [Errno -2] Name or service not known>
+```
+///
 
 ---
 

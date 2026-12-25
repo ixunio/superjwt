@@ -22,6 +22,7 @@ from superjwt.exceptions import (
     HeadersValidationError,
     InvalidKeyError,
     InvalidPayloadError,
+    KeysUnavailableError,
     SuperJWTError,
     TokenExpiredError,
     UnknownKeyError,
@@ -139,6 +140,7 @@ def test_errors_can_be_copied():
     for error in (
         SuperJWTError(),
         InvalidKeyError("message"),
+        KeysUnavailableError(),
         TokenExpiredError(),
         ClaimsValidationError(validation_errors=details),
         HeadersValidationError("message", validation_errors=details),

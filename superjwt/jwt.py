@@ -19,6 +19,7 @@ from superjwt.jws import (
 from superjwt.keys import Key
 from superjwt.keyset import KeySet
 from superjwt.models import JOSEHeader, JWTBaseModel, JWTClaims, Operation
+from superjwt.remote_keys import RemoteKeySet
 from superjwt.utils import as_bytes
 from superjwt.validations import (
     ClaimsValidation,
@@ -205,7 +206,7 @@ def decode(
 @overload
 def decode_with_key_set(
     compact: bytes | str,
-    keys: KeySet,
+    keys: KeySet | RemoteKeySet,
     *,
     validation: Literal[Validation.DEFAULT] = ...,
     headers_validation: HeadersValidation = ...,
@@ -216,7 +217,7 @@ def decode_with_key_set(
 @overload
 def decode_with_key_set(
     compact: bytes | str,
-    keys: KeySet,
+    keys: KeySet | RemoteKeySet,
     *,
     validation: type[ModelT] | ValidationConfig[ModelT],
     headers_validation: HeadersValidation = ...,
@@ -227,7 +228,7 @@ def decode_with_key_set(
 @overload
 def decode_with_key_set(
     compact: bytes | str,
-    keys: KeySet,
+    keys: KeySet | RemoteKeySet,
     *,
     validation: ClaimsValidation,
     headers_validation: HeadersValidation = ...,
@@ -237,7 +238,7 @@ def decode_with_key_set(
 
 def decode_with_key_set(
     compact: bytes | str,
-    keys: KeySet,
+    keys: KeySet | RemoteKeySet,
     *,
     validation: ClaimsValidation = Validation.DEFAULT,
     headers_validation: HeadersValidation = Validation.DEFAULT,
@@ -251,7 +252,8 @@ def decode_with_key_set(
 
     Args:
         compact: The token, in its compact form.
-        keys: The keys that you trust for this token.
+        keys: The keys that you trust for this token: a KeySet, or a RemoteKeySet for the
+            keys that someone else publishes.
         validation: See decode().
         headers_validation: See decode().
         with_detached_payload: See decode().
@@ -260,9 +262,10 @@ def decode_with_key_set(
         The claims, in an instance of the model that has validated them.
 
     Raises:
-        UnknownKeyError: The key is not in the set. With keys that someone else publishes,
-            this is when to read them again, but not too often: anyone can write any 'kid'.
-            It is an InvalidTokenError, as the other errors of decode().
+        InvalidTokenError: The token must be refused, as with decode(). An UnknownKeyError
+            says that its key is not in the set.
+        KeysUnavailableError: The keys of a RemoteKeySet cannot be downloaded. The token may
+            be good: ask the client to try again later.
     """
     key, algorithm = keys.find(read_key_id(compact))
     return decode(
