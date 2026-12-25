@@ -48,6 +48,8 @@ markdown_extensions:
       base_path:
         - docs
         - CHANGELOG.md
+        - examples
+      check_paths: true
   - pymdownx.blocks.admonition
   - pymdownx.blocks.details
   - pymdownx.blocks.tab:
@@ -80,9 +82,6 @@ plugins:
     - search
     - mermaid2
 
-# to publish when they are written
-exclude_docs: integrations/
-
 nav:
   - Get Started:
     - 🙋 Documentation:
@@ -95,6 +94,18 @@ nav:
       - Basics: jwt/basics.md
       - JWT Content: jwt/content.md
       - Signing Algorithms: jwt/signing-algorithms.md
+  - Integrations:
+    - 🧩 Integrations:
+      - Overview: integrations/index.md
+      - Production Setup: integrations/production.md
+    - 🐍 Frameworks:
+      - FastAPI: integrations/fastapi.md
+      - Starlette: integrations/starlette.md
+      - Flask: integrations/flask.md
+      - Django: integrations/django.md
+      - aiohttp: integrations/aiohttp.md
+      - Werkzeug & WSGI: integrations/werkzeug.md
+      - MCP Servers: integrations/mcp.md
   - Dev & Changelog:
     - 📝 Changelog: development/changelog.md
     - 🔢 About Versions: development/versions.md

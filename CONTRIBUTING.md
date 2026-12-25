@@ -30,6 +30,13 @@ pyright
 pytest           # run the tests, and show the lines that they do not run
 ```
 
+The CI also tests the [examples](https://github.com/ixunio/superjwt/tree/main/examples) of the documentation with each framework. If you change one of them:
+
+```bash
+pip install --group examples
+pytest examples
+```
+
 To see the documentation while you write it:
 
 ```bash
