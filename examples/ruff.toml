@@ -1,0 +1,3 @@
+extend = "../pyproject.toml"
+line-length = 86  # what the pages of the documentation can show
+src = [".", "tests"]

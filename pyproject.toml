@@ -62,6 +62,22 @@ docs = [
     "mkdocs-mermaid2-plugin",
     "mike",
 ]
+examples = [
+    {include-group = "test"},
+    "aiohttp",
+    "django",
+    "django-stubs",
+    "djangorestframework",
+    "djangorestframework-stubs",
+    "fastapi",
+    "flask",
+    "mcp >= 2",
+    "mypy",
+    "python-multipart",
+    "starlette",
+    "uvicorn",
+    "werkzeug",
+]
 lint = [
     "mypy",
     "pyright",

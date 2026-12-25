@@ -92,9 +92,34 @@ jobs:
       - name: Run tests
         run: pytest
 
+  examples:
+    name: Examples of the documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install the package and the frameworks
+        run: pip install -e . --group examples
+
+      - name: Run mypy
+        run: mypy examples
+        env:
+          MYPYPATH: examples:examples/tests
+
+      - name: Run the examples and test them
+        run: pytest examples
+
   validate-release:
     name: Validate Release
     runs-on: ubuntu-latest
+    # not the examples: a new version of a framework must not block a security release
     needs: [code-quality, test, test-lowest]
     if: github.event_name == 'push'
     outputs:
