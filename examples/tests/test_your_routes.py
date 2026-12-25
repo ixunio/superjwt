@@ -1,8 +1,6 @@
 """Test your routes with real tokens, which a key of the tests signs."""
 
-import json
 import time
-from pathlib import Path
 
 import pytest
 from superjwt import Alg, ECKey, KeySet, encode
@@ -16,12 +14,9 @@ test_key.kid = "tests"
 
 
 @pytest.fixture(autouse=True)
-def provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Read the public key of the tests in a file, instead of a download."""
-    file = tmp_path / "jwks.json"
-    file.write_text(json.dumps(KeySet([test_key]).to_jwks()))
-    keys = access_tokens.ProviderKeys(file.as_uri(), ["ES384"])
-    monkeypatch.setattr(access_tokens, "provider_keys", keys)
+def provider_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Trust the key of the tests, instead of the ones of the provider."""
+    monkeypatch.setattr(access_tokens, "provider_keys", KeySet([test_key]))
 
 
 def get_orders(scope: str) -> int:

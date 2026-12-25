@@ -5,7 +5,7 @@ from secrets import token_hex
 from tempfile import TemporaryDirectory
 
 import pytest
-from superjwt import ECKey
+from superjwt import ECKey, RemoteKeySet
 
 from provider import AUDIENCE, ISSUER, Provider, make_key
 from servers import Client, serve
@@ -26,7 +26,7 @@ with TemporaryDirectory() as folder:
         JWT_SECRET_KEY=secret_key,
         AUTH_ISSUER=ISSUER,
         AUTH_AUDIENCE=AUDIENCE,
-        AUTH_JWKS_URL=the_provider.url,
+        AUTH_JWKS_URL="https://login.example.com/keys.json",  # see provider()
         AUTH_ALGORITHMS="RS256 ES384",
         SIGNING_KEY_FILE=str(signing_key_file),
         OTHER_PUBLIC_KEY_FILES=str(former_key_file),
@@ -40,7 +40,8 @@ with TemporaryDirectory() as folder:
 def provider(monkeypatch: pytest.MonkeyPatch) -> Provider:
     """A provider that works, and an application that has not downloaded its keys."""
     the_provider.reset()
-    keys = access_tokens.ProviderKeys(the_provider.url, access_tokens.ALGORITHMS)
+    algorithms = access_tokens.ALGORITHMS
+    keys = RemoteKeySet(the_provider.url, algorithms, allow_http=True)
     monkeypatch.setattr(access_tokens, "provider_keys", keys)
     return the_provider
 

@@ -54,7 +54,6 @@ class Provider:
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 provider.downloads += 1
-                time.sleep(provider.delay)
                 self.send_response(provider.status)
                 self.end_headers()
                 self.wfile.write(provider.document)
@@ -68,7 +67,6 @@ class Provider:
 
     def reset(self) -> None:
         self.downloads = 0
-        self.delay = 0.0
         self.status = 200
         self.publish(*self.first_keys)
 

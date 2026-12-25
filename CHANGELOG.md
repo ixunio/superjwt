@@ -5,6 +5,7 @@
 ### New (✨)
 
 - The algorithms `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87` ([RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)), which resist quantum computers, with their keys `AKPKey` in PEM and JWK formats ([#113]). `ML-DSA-65` is the default of `AKPKey.generate()`. Its tokens are long, and do not fit in a cookie: see [Long Tokens in Headers and Cookies](https://ixunio.github.io/superjwt/latest/jwt/signing-algorithms/#long-tokens-in-headers-and-cookies)
+- `RemoteKeySet` downloads the [published keys of an identity provider](https://ixunio.github.io/superjwt/latest/algorithms/#the-published-keys-of-an-identity-provider), renews them and finds the new ones, to use with `decode_with_key_set()`. If there is no key to use, it raises the new `KeysUnavailableError`
 
 ### Security (🔒)
 

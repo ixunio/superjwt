@@ -13,6 +13,7 @@ SuperJWTError
 │           ├── TokenExpiredError
 │           └── TokenNotYetValidError
 ├── InvalidKeyError                    the key cannot be used
+├── KeysUnavailableError               the published keys cannot be downloaded
 └── InvalidAlgorithmError
     └── AlgorithmNotSupportedError
 
@@ -158,3 +159,10 @@ class InvalidKeyError(SuperJWTError):
     """Raised when a key is refused, or cannot be used for what is asked."""
 
     error = "Key is invalid"
+
+
+class KeysUnavailableError(SuperJWTError):
+    """Raised when a RemoteKeySet has no key to use, because its publisher does not answer or
+    has no correct key. The token is not at fault: the same one can be accepted later."""
+
+    error = "Published keys cannot be downloaded"

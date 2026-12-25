@@ -1,7 +1,7 @@
 """The production examples all do the same thing, so they pass the same tests."""
 
 import pytest
-from superjwt import Alg
+from superjwt import Alg, remote_keys
 
 import access_tokens
 from conftest import provider_key
@@ -79,7 +79,7 @@ def test_scope_refused(client: Client, provider: Provider, scope: str | None) ->
 def test_provider_down(
     client: Client, provider: Provider, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(access_tokens.ProviderKeys, "PAUSE_AFTER_ERROR", 0)
+    monkeypatch.setattr(remote_keys, "PAUSE_WITHOUT_KEYS", 0)
     provider.status = 500
     response = client.get("/orders", make_token(provider_key))
     assert response.status == 503

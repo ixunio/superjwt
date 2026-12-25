@@ -66,15 +66,15 @@ Do not remove a check to make a token pass. Change the settings of the provider,
 
 ## How It Keeps the Keys
 
-- It downloads the keys at the first request, then every 10 minutes. One request does it while the others use the keys that they have.
-- When a token names an unknown key, it downloads the keys again, because the provider may have a new one. It does so at most once a minute: anyone can send a token with an unknown key.
-- When the provider does not answer, it uses the keys that it has for one day. Without any key, the answer is `503`: the token may be good, so the client must not throw it away.
+[`RemoteKeySet`](../algorithms.md#the-published-keys-of-an-identity-provider) downloads the keys at the first request, renews them every 10 minutes, and finds the new ones. If the provider does not answer, it uses the keys that it has for one day.
+
+Without any key, the answer is `503`: the token may be good, so the client must not throw it away.
 
 The keys are public. Each process of your server has its own copy, and they need no shared cache.
 
 ## Test Your Routes
 
-Do not disable the checks in your tests. Sign real tokens with a key of the tests, and give its public part to `access_tokens.py`. This example uses the test client of Flask, and the rest is the same for every framework:
+Do not disable the checks in your tests. Sign real tokens with a key of the tests, and trust this key instead of the ones of the provider. This example uses the test client of Flask, and the rest is the same for every framework:
 
 ```python title="test_your_routes.py"
 --8<-- "tests/test_your_routes.py"

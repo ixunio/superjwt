@@ -1,39 +1,19 @@
-"""What access_tokens.py does, without a framework: the claims, and the renewal of keys."""
+"""What access_tokens.py does, without a framework: the claims and the keys."""
 
 import hashlib
 import hmac
 import logging
 import time
 from base64 import urlsafe_b64encode
-from concurrent.futures import ThreadPoolExecutor
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from superjwt import Alg, KeySet, decode_with_key_set
 
-import access_tokens
 import sign_tokens
-from access_tokens import AccessError, ProviderKeys, check_access, check_token
+from access_tokens import AccessError, check_access, check_token
 from conftest import provider_key
-from provider import AUDIENCE, ISSUER, Provider, make_key, make_token
-
-
-class Clock:
-    def __init__(self) -> None:
-        self.now = 1000.0
-
-    def monotonic(self) -> float:
-        return self.now
-
-
-@pytest.fixture
-def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
-    clock = Clock()
-    monkeypatch.setattr(
-        access_tokens, "time", SimpleNamespace(monotonic=clock.monotonic)
-    )
-    return clock
+from provider import AUDIENCE, ISSUER, Provider, make_token
 
 
 def get_status(token: str) -> int:
@@ -144,100 +124,15 @@ def test_logs(provider: Provider, caplog: pytest.LogCaptureFixture) -> None:
 # The keys of the provider
 
 
+def test_provider_down(provider: Provider) -> None:
+    provider.status = 500
+    assert get_status(make_token(provider_key)) == 503
+
+
 def test_keys_are_downloaded_once(provider: Provider) -> None:
-    provider.delay = 0.2
-    token = make_token(provider_key)
-    with ThreadPoolExecutor(20) as pool:
-        assert set(pool.map(get_status, [token] * 40)) == {200}
+    for _ in range(3):
+        assert get_status(make_token(provider_key)) == 200
     assert provider.downloads == 1
-
-
-def test_new_key(provider: Provider, clock: Clock) -> None:
-    assert get_status(make_token(provider_key)) == 200
-    new_key = make_key()
-    provider.publish(provider_key, new_key)
-
-    # the last download is too recent
-    assert get_status(make_token(new_key)) == 401
-    assert provider.downloads == 1
-
-    clock.now += ProviderKeys.PAUSE
-    assert get_status(make_token(new_key)) == 200
-    assert get_status(make_token(provider_key)) == 200
-    assert provider.downloads == 2
-
-
-def test_unknown_keys_do_not_flood_the_provider(
-    provider: Provider, clock: Clock
-) -> None:
-    token = make_token(make_key())
-    assert get_status(token) == 401
-    clock.now += ProviderKeys.PAUSE
-    with ThreadPoolExecutor(20) as pool:
-        assert set(pool.map(get_status, [token] * 40)) == {401}
-    assert provider.downloads == 2
-
-
-def test_removed_key(provider: Provider, clock: Clock) -> None:
-    assert get_status(make_token(provider_key)) == 200
-    provider.publish(make_key())
-    clock.now += ProviderKeys.RENEW_AFTER - 1
-    assert get_status(make_token(provider_key)) == 200
-    clock.now += 1
-    assert get_status(make_token(provider_key)) == 401
-
-
-def test_renewal_does_not_block_the_others(provider: Provider, clock: Clock) -> None:
-    token = make_token(provider_key)
-    assert get_status(token) == 200
-    clock.now += ProviderKeys.RENEW_AFTER
-    provider.delay = 1.0
-    with ThreadPoolExecutor(1) as pool:
-        renewal = pool.submit(get_status, token)
-        while provider.downloads == 1:
-            time.sleep(0.01)
-        start = time.perf_counter()
-        assert get_status(token) == 200
-        assert time.perf_counter() - start < 0.5
-        assert renewal.result() == 200
-    assert provider.downloads == 2
-
-
-@pytest.mark.parametrize(
-    "answer", [b"", b"<html>", b"{}", b'{"keys": []}', b"[" * 9999]
-)
-def test_provider_with_errors(
-    provider: Provider, clock: Clock, answer: bytes
-) -> None:
-    provider.document = answer
-    assert get_status(make_token(provider_key)) == 503
-
-    # one download, then a pause
-    assert get_status(make_token(provider_key)) == 503
-    assert provider.downloads == 1
-
-    provider.reset()
-    clock.now += ProviderKeys.PAUSE_AFTER_ERROR
-    assert get_status(make_token(provider_key)) == 200
-
-
-def test_keys_are_kept_while_the_provider_is_down(
-    provider: Provider, clock: Clock
-) -> None:
-    token = make_token(provider_key)
-    assert get_status(token) == 200
-    provider.status = 503
-    clock.now += ProviderKeys.KEEP_FOR - 1
-    assert get_status(token) == 200
-    assert get_status(make_token(make_key())) == 401
-    clock.now += ProviderKeys.PAUSE_AFTER_ERROR
-    assert get_status(token) == 503
-
-
-def test_nobody_answers(monkeypatch: pytest.MonkeyPatch) -> None:
-    keys = ProviderKeys("http://127.0.0.1:1/keys.json", ["RS256"])
-    monkeypatch.setattr(access_tokens, "provider_keys", keys)
-    assert get_status(make_token(provider_key)) == 503
 
 
 # sign_tokens.py

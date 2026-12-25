@@ -19,6 +19,7 @@ from superjwt.models import (
     JWTDatetimeInt,
     Operation,
 )
+from superjwt.remote_keys import RemoteKeySet
 from superjwt.validations import Validation, ValidationConfig
 
 
@@ -38,6 +39,7 @@ __all__ = [
     "OctKey",
     "Operation",
     "RSAKey",
+    "RemoteKeySet",
     "SkippedKey",
     "Validation",
     "ValidationConfig",
