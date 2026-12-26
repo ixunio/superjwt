@@ -16,7 +16,8 @@
 
 ### Documentation (📖)
 
-- Examples to [protect an application](https://ixunio.github.io/superjwt/latest/integrations/) with FastAPI, Starlette, Flask, Django, aiohttp, Werkzeug and MCP servers: simple ones, and for production with the published keys of an identity provider ([#97])
+- Examples to [protect an application](https://ixunio.github.io/superjwt/latest/integrations/) with FastAPI, Starlette, Flask, Django, Django REST framework, aiohttp, Werkzeug and MCP servers: simple ones, and for production with the published keys of an identity provider, such as [Auth0, Okta, Microsoft Entra ID, Cognito or Keycloak](https://ixunio.github.io/superjwt/latest/integrations/providers/) ([#97])
+- How to write [your own login service](https://ixunio.github.io/superjwt/latest/integrations/login-service/), with key rotation and refresh tokens
 - `ES384` is the algorithm to choose for a new asymmetric key, instead of `Ed25519` or `ES256`, or `Ed448` if every application that verifies your tokens supports it. Nothing changes for the keys that you have: see [why](https://ixunio.github.io/superjwt/latest/jwt/signing-algorithms/#curves-of-256-bits)
 - The page about the [signing algorithms](https://ixunio.github.io/superjwt/latest/jwt/signing-algorithms/) is rewritten: shorter, with measured sizes and times, and what quantum computers change
 

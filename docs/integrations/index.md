@@ -1,25 +1,41 @@
+---
+title: JWT Authentication Examples for Python
+description: Complete, tested examples of JWT authentication in Python for FastAPI, Flask, Django, Starlette, aiohttp and MCP servers, from a simple login to production.
+---
+
+# JWT Authentication Examples for Python
+
+Protect the routes of your web application with JSON Web Tokens (JWT). Each guide has complete files to copy, and explains how they work.
+
 ## Choose Your Framework
 
-These examples protect the routes of an application with a token. Copy them and replace what they return.
-
-| Framework | Simple | Production |
+| Framework | Log your users in | Verify the tokens of a provider |
 | --- | --- | --- |
-| [FastAPI](fastapi.md) | ✅ | ✅ |
-| [Starlette](starlette.md) | ✅ | ✅ |
-| [Flask](flask.md) | ✅ | ✅ |
-| [Django](django.md) | ✅ | ✅ |
-| [Django REST framework](django.md#django-rest-framework) | - | ✅ |
-| [aiohttp](aiohttp.md) | ✅ | ✅ |
-| [Werkzeug](werkzeug.md), and any other WSGI application | ✅ | ✅ |
-| [MCP servers](mcp.md) | - | ✅ |
+| FastAPI | [Simple example](fastapi.md#log-your-users-in) | [Production example](fastapi.md#verify-the-tokens-of-an-identity-provider) |
+| Flask | [Simple example](flask.md#log-your-users-in) | [Production example](flask.md#verify-the-tokens-of-an-identity-provider) |
+| Django | [Simple example](django.md#log-your-users-in) | [Production example](django.md#verify-the-tokens-of-an-identity-provider) |
+| Django REST framework | | [Production example](django-rest-framework.md) |
+| Starlette | [Simple example](starlette.md#log-your-users-in) | [Production example](starlette.md#verify-the-tokens-of-an-identity-provider) |
+| aiohttp | [Simple example](aiohttp.md#log-your-users-in) | [Production example](aiohttp.md#verify-the-tokens-of-an-identity-provider) |
+| Werkzeug and other WSGI applications | [Simple example](werkzeug.md#log-your-users-in) | [Production example](werkzeug.md#verify-the-tokens-of-an-identity-provider) |
+| MCP servers | | [Production example](mcp.md) |
 
-They are complete files, in the [`examples/`](https://github.com/ixunio/superjwt/tree/main/examples) folder of the repository. The CI runs each of them behind a real server, and sends it good and bad tokens.
+All the files are in the [`examples/`](https://github.com/ixunio/superjwt/tree/main/examples) folder of the repository. They are tested each time SuperJWT changes, behind a real server, with good and bad tokens.
 
-## Simple or Production?
+## Which Example Do You Need?
 
-**Simple** is for one application with its own users. It signs a token when a user logs in, then verifies it, with a single secret that no one else has. Everything is in one file.
+**Your application has its own users.** Take the simple example. When a user logs in, the application signs a token with a secret. When the token comes back, it verifies it with the same secret.
 
-**Production** is for an application that receives the tokens of an identity provider (Auth0, Okta, Microsoft Entra ID, Amazon Cognito, Keycloak...) or of your own login service. It only has public keys, so it cannot make a token. It also checks who made the token, for which application, and what it allows. The part that all the frameworks share is explained in [Production Setup](production.md).
+**Someone else logs your users in.** Take the production example. An identity provider such as Auth0 signs the tokens with its private key, and your application verifies them with the public key. It cannot make a token itself, so a leak of its settings does not let anyone in.
+
+**Several of your applications share the same users.** Take the production example too, and write [your own login service](login-service.md): it plays the role of the identity provider.
+
+In production, a request goes like this:
+
+1. The user logs in at the identity provider, which gives an access token to the client: a website, a mobile application or a script.
+2. The client sends this token with each request, in the `Authorization` header.
+3. Your application verifies the token with the public keys of the provider, which it downloads from time to time.
+4. It answers, or refuses the request.
 
 ```mermaid
 sequenceDiagram
@@ -28,39 +44,16 @@ sequenceDiagram
     participant API as Your application
     Client->>Provider: Log in
     Provider-->>Client: Access token
-    API->>Provider: Download the public keys, sometimes
-    Client->>API: Request with the access token
+    API->>Provider: Download the public keys
+    Client->>API: Request with the token
     API->>API: Verify the token
-    API-->>Client: Response
+    API-->>Client: Answer
 ```
 
-## What the Client Receives
+## Go Further
 
-The production examples all give the same answers, which follow [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-3):
+- [Verify access tokens in production](production.md): what is checked and why, the errors, and how to test your routes.
+- [Settings of the identity providers](providers.md): Auth0, Okta, Microsoft Entra ID, Amazon Cognito, Keycloak and Google.
+- [Your own login service](login-service.md): sign tokens, replace a key, and use refresh tokens.
 
-| Request | Status | Header |
-| --- | --- | --- |
-| No token | `401` | `WWW-Authenticate: Bearer` |
-| Refused token | `401` | `WWW-Authenticate: Bearer error="invalid_token"` |
-| Good token, but without the scope of this route | `403` | `WWW-Authenticate: Bearer error="insufficient_scope", scope="orders:read"` |
-| The keys of the provider cannot be downloaded | `503` | `Retry-After: 5` |
-
-The client does not learn why its token is refused. The reason is in the logs of your application, at the level `INFO`, without the token.
-
-## Try the Simple Examples
-
-They all have the same two routes. Start one as its page explains, then log in and use the token:
-
-```bash
-curl -d "username=john&password=demo" http://localhost:8000/login
-# {"access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...", "token_type": "bearer"}
-
-curl -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." http://localhost:8000/me
-# {"username": "john"}
-```
-
-The secret is in the environment variable `SECRET_KEY`. Make one with:
-
-```bash
-export SECRET_KEY=$(openssl rand -hex 32)
-```
+New to JSON Web Tokens? Read [the basics](../jwt/basics.md) first.

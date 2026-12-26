@@ -313,6 +313,7 @@ Now that you understand the basics of JWT and JWS:
 - Learn about [JWT Content](content.md) - Standard claims, JOSE headers, and payload structure
 - Explore [Signing Algorithms](signing-algorithms.md) - HMAC, RSA, ECDSA, and EdDSA
 - Check the [Getting Started Guide](../index.md) - Practical usage with SuperJWT
+- Add [JWT authentication to your application](../integrations/index.md) - Complete examples for FastAPI, Flask, Django and others
 
 ---
 
