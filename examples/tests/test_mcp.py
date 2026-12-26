@@ -95,6 +95,7 @@ def test_public_domain(client: Client, provider: Provider) -> None:
 
 
 def test_metadata(client: Client, provider: Provider) -> None:
+    """The clients compare the issuer as a text: a '/' more, and they refuse it."""
     response = client.get("/.well-known/oauth-protected-resource")
     assert response.status == 200
     assert response.json()["resource"].removesuffix("/") == AUDIENCE

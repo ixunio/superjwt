@@ -9,7 +9,7 @@ from typing import Any
 from superjwt import Alg, Key, KeySet, RSAKey, Validation, encode, jwk_thumbprint
 
 
-ISSUER = "https://login.example.com/"
+ISSUER = "https://login.example.com"
 AUDIENCE = "https://api.example.com"
 
 

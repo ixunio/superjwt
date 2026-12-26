@@ -4,7 +4,6 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
-from pydantic import AnyHttpUrl
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -49,11 +48,15 @@ class RetryLater:
 server = MCPServer(
     "orders",
     token_verifier=SuperJWTVerifier(),
-    auth=AuthSettings(
-        issuer_url=AnyHttpUrl(ISSUER),
-        resource_server_url=AnyHttpUrl(AUDIENCE),  # the address of this server
-        validate_token_resource=True,
-        required_scopes=["orders:read"],
+    # model_validate() keeps the addresses as they are: AnyHttpUrl() can add a '/' to the
+    # issuer, and a client then refuses it
+    auth=AuthSettings.model_validate(
+        {
+            "issuer_url": ISSUER,
+            "resource_server_url": AUDIENCE,  # the address of this server
+            "validate_token_resource": True,
+            "required_scopes": ["orders:read"],
+        }
     ),
 )
 

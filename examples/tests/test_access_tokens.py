@@ -69,7 +69,7 @@ def test_access_token_type_accepted(provider: Provider) -> None:
     [
         {"iss": None},
         {"iss": "https://other.com/"},
-        {"iss": ISSUER.removesuffix("/")},
+        {"iss": ISSUER + "/"},
         {"iss": ISSUER.upper()},
         {"iss": [ISSUER]},
         {"aud": None},
