@@ -87,7 +87,7 @@ class KeySet:
         A key that cannot be used is left out, and listed with a reason in the attribute
         'skipped'. An InvalidKeyError is raised if no key is left.
         """
-        allowed = _read_allowed_algorithms(algorithms)
+        allowed = read_allowed_algorithms(algorithms)
         keys: list[Key] = []
         skipped: list[SkippedKey] = []
 
@@ -155,7 +155,7 @@ def _get_verifying_key(key: Key) -> Key:
     return copy(key)
 
 
-def _read_allowed_algorithms(algorithms: Iterable[Alg | str]) -> frozenset[str]:
+def read_allowed_algorithms(algorithms: Iterable[Alg | str]) -> frozenset[str]:
     if isinstance(algorithms, str):  # an Alg is a str too
         raise TypeError("Algorithms must be a list, such as [Alg.RS256]")
     allowed = frozenset(Alg.get_algorithm(algorithm).name for algorithm in algorithms)

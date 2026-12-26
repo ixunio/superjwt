@@ -14,3 +14,9 @@
 .md-grid {
   max-width: 1450px;
 }
+
+/* the color of a link is too close to the one of the text to be the only difference */
+.md-content .md-typeset :is(p, li, td) a:not(.headerlink, .md-button) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}

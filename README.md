@@ -153,7 +153,15 @@ print(decode_with_key_set(compact, keys).sub)
 #> John Doe
 ```
 
-This also reads the keys that an identity provider publishes.
+To verify the tokens of an identity provider, give the address of its keys. They are downloaded when needed, then renewed:
+
+```python
+from superjwt import RemoteKeySet
+
+google_keys = RemoteKeySet("https://www.googleapis.com/oauth2/v3/certs", [Alg.RS256])
+```
+
+Use this set with `decode_with_key_set()`, and with a model that checks the issuer and the audience.
 
 ### Token Inspection 🔎
 
@@ -174,6 +182,10 @@ print(token.headers)
 print(token.payload)
 #> {'can_I_trust_you': 'no'}
 ```
+
+### FastAPI, Flask, Django and Others 🧩
+
+See the [complete examples](https://github.com/ixunio/superjwt/tree/main/examples), simple or for production, for FastAPI, Starlette, Flask, Django, aiohttp, Werkzeug and MCP servers.
 
 ➡️ See the [full documentation](https://ixunio.github.io/superjwt/latest/).
 

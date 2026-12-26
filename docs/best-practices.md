@@ -12,6 +12,8 @@
 
 &#x22D9; Catch `InvalidTokenError` to refuse a token, see [Error Handling](error-handling.md#invalidtokenerror).
 
+&#x22D9; Start from a **complete example** to protect a web application, see [FastAPI, Flask, Django and others](integrations/index.md).
+
 &#x22D9; **Revoke** a token by its `'jti'` claim, not by the text of the token. With an ECDSA algorithm (ES256, ES384...), anyone can write a second valid signature from the first one.
 
 &#x22D9; Keep **secrets secure** by storing them in secret management systems / environment variables.

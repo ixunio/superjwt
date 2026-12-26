@@ -30,6 +30,13 @@ pyright
 pytest           # run the tests, and show the lines that they do not run
 ```
 
+The CI also tests the [examples](https://github.com/ixunio/superjwt/tree/main/examples) of the documentation with each framework. If you change one of them:
+
+```bash
+pip install --group examples
+pytest examples
+```
+
 To see the documentation while you write it:
 
 ```bash
@@ -49,6 +56,7 @@ mkdocs serve
 | `keys.py` | The keys, and the refusal of the weak ones |
 | `key_formats.py` | What a key looks like, to refuse a public key as an HMAC secret |
 | `jwk.py`, `keyset.py` | Keys in JSON, and sets of keys |
+| `remote_keys.py` | The download and the renewal of published keys |
 | `exceptions.py` | The errors |
 
 ## Rules of the Code

@@ -545,15 +545,12 @@ A token only chooses a key by its name. The algorithm is the one of the key, not
 
 ### The Published Keys of an Identity Provider
 
-Google, Microsoft, GitHub and others publish their public keys as a JWKS ([RFC 7517](https://www.rfc-editor.org/rfc/rfc7517#section-5)). SuperJWT reads the document but does not download it: use the HTTP client of your application.
+Google, Microsoft, GitHub and others publish their public keys as a JWKS ([RFC 7517](https://www.rfc-editor.org/rfc/rfc7517#section-5)). Give its address to a `RemoteKeySet`, which downloads the keys when they are needed. For your own API, [Verify Access Tokens](integrations/production.md) has a complete file to copy, with the [settings of each provider](integrations/providers.md).
 
 ```python
 from typing import Literal
-from urllib.request import urlopen
 
-from superjwt import Alg, JWTClaims, JWTDatetimeInt, KeySet, decode_with_key_set
-
-CLIENT_ID = "your-client-id"
+from superjwt import Alg, JWTClaims, JWTDatetimeInt, RemoteKeySet, decode_with_key_set
 
 
 class GoogleClaims(JWTClaims):
@@ -563,18 +560,45 @@ class GoogleClaims(JWTClaims):
     exp: JWTDatetimeInt
 
 
-with urlopen("https://www.googleapis.com/oauth2/v3/certs", timeout=5) as response:
-    keys = KeySet.from_jwks(response.read(), algorithms=[Alg.RS256])
+# one for the whole application
+google_keys = RemoteKeySet("https://www.googleapis.com/oauth2/v3/certs", [Alg.RS256])
 
 
 def read_google_token(compact: str) -> GoogleClaims:
-    return decode_with_key_set(compact, keys, validation=GoogleClaims)
+    return decode_with_key_set(compact, google_keys, validation=GoogleClaims)
 ```
 
 - **Give the algorithms** that this provider uses, and only them.
 - **Always check `iss` and `aud`**, as [here](user-guide.md#check-the-issuer-and-the-audience). The same keys sign the tokens of all the applications of the provider.
-- **Keep the set** as long as the `Cache-Control` header of the response allows. When a token raises an [`UnknownKeyError`](error-handling.md#unknownkeyerror), the provider may have a new key: download the set again, but at most once a minute, because anyone can send you a token with a random `kid`.
-- **Never take the address of the keys from a token.** Write it in your configuration, or read it from the `jwks_uri` of the provider's discovery document.
-- A key that cannot be used is left out: `keys.skipped` tells which ones and why. This is the case of a key for another algorithm or for encryption, a weak key, a secret, and of all the keys that share the same `kid`. A document that is not correct JSON is refused as a whole.
-- `EdDSA`, the former name of `Ed25519` and `Ed448`, is not supported: neither the keys nor the tokens of a provider that uses it can be read.
+- **Never take the address of the keys from a token.** Write it in your configuration, or read it from the `jwks_uri` of the provider's discovery document. It must start with `https://`, and a redirect to another address is not followed.
+- **In async code**, call it in a thread, because it sometimes waits for a download: `await asyncio.to_thread(read_google_token, compact)`.
 
+The [examples for each framework](integrations/index.md) use it.
+
+#### When the Keys Are Downloaded
+
+- **At the first token**, or when you call `google_keys.load()`, for instance when your application starts.
+- **Every 10 minutes**, or `renew_after` seconds. One thread does it while the others use the keys that they have. A key that the provider removes is refused after that.
+- **When a token names an unknown key**, because the provider may have a new one, but at most once a minute: anyone can send you a token with a random `kid`.
+
+If the provider does not answer, the keys are used for one day, or `keep_for` seconds, and each failure is a warning in the logs of `superjwt.remote_keys`. Without any key to use, `decode_with_key_set()` raises a [`KeysUnavailableError`](error-handling.md#keysunavailableerror).
+
+#### The Keys That Are Left Out
+
+`google_keys.load().skipped` tells which keys of the document cannot be used, and why. This is the case of a key for another algorithm or for encryption, a weak key, a secret, and of all the keys that share the same `kid`. A document that is not correct JSON is refused as a whole.
+
+`EdDSA`, the former name of `Ed25519` and `Ed448`, is not supported: neither the keys nor the tokens of a provider that uses it can be read.
+
+#### With Your Own HTTP Client
+
+If you have the document already, or need a special way to get it, `KeySet.from_jwks()` reads it as text or as a `dict`:
+
+```python
+from superjwt import Alg, ECKey, KeySet
+
+document = KeySet([ECKey.generate("P-384")]).to_jwks()  # what you have downloaded
+
+keys = KeySet.from_jwks(document, algorithms=[Alg.ES384])
+```
+
+This set does not change. To renew it, make another one with the new document.

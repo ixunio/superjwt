@@ -5,6 +5,7 @@
 ### New (✨)
 
 - The algorithms `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87` ([RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)), which resist quantum computers, with their keys `AKPKey` in PEM and JWK formats ([#113]). `ML-DSA-65` is the default of `AKPKey.generate()`. Its tokens are long, and do not fit in a cookie: see [Long Tokens in Headers and Cookies](https://ixunio.github.io/superjwt/latest/jwt/signing-algorithms/#long-tokens-in-headers-and-cookies)
+- `RemoteKeySet` downloads the [published keys of an identity provider](https://ixunio.github.io/superjwt/latest/algorithms/#the-published-keys-of-an-identity-provider), renews them and finds the new ones, to use with `decode_with_key_set()`. If there is no key to use, it raises the new `KeysUnavailableError`
 
 ### Security (🔒)
 
@@ -16,6 +17,8 @@
 
 ### Documentation (📖)
 
+- Examples to [protect an application](https://ixunio.github.io/superjwt/latest/integrations/) with FastAPI, Starlette, Flask, Django, Django REST framework, aiohttp, Werkzeug and MCP servers: simple ones, and for production with the published keys of an identity provider, such as [Auth0, Okta, Microsoft Entra ID, Cognito or Keycloak](https://ixunio.github.io/superjwt/latest/integrations/providers/) ([#97])
+- How to write [your own login service](https://ixunio.github.io/superjwt/latest/integrations/login-service/), with key rotation and refresh tokens
 - `ES384` is the algorithm to choose for a new asymmetric key, instead of `Ed25519` or `ES256`, or `Ed448` if every application that verifies your tokens supports it. Nothing changes for the keys that you have: see [why](https://ixunio.github.io/superjwt/latest/jwt/signing-algorithms/#curves-of-256-bits)
 - The page about the [signing algorithms](https://ixunio.github.io/superjwt/latest/jwt/signing-algorithms/) is rewritten: shorter, with measured sizes and times, and what quantum computers change
 
@@ -296,6 +299,7 @@ These changes can ask for a change in your code:
 [#113]: https://github.com/ixunio/superjwt/issues/113
 [#100]: https://github.com/ixunio/superjwt/issues/100
 [#99]: https://github.com/ixunio/superjwt/issues/99
+[#97]: https://github.com/ixunio/superjwt/issues/97
 [#98]: https://github.com/ixunio/superjwt/issues/98
 [#96]: https://github.com/ixunio/superjwt/issues/96
 [#94]: https://github.com/ixunio/superjwt/issues/94
