@@ -545,7 +545,7 @@ A token only chooses a key by its name. The algorithm is the one of the key, not
 
 ### The Published Keys of an Identity Provider
 
-Google, Microsoft, GitHub and others publish their public keys as a JWKS ([RFC 7517](https://www.rfc-editor.org/rfc/rfc7517#section-5)). SuperJWT reads the document but does not download it: use the HTTP client of your application.
+Google, Microsoft, GitHub and others publish their public keys as a JWKS ([RFC 7517](https://www.rfc-editor.org/rfc/rfc7517#section-5)). SuperJWT reads the document but does not download it: use the HTTP client of your application. [Verify Access Tokens](integrations/production.md) has a complete file to copy, which downloads the keys and renews them, and there are [settings for each provider](integrations/providers.md).
 
 ```python
 from typing import Literal

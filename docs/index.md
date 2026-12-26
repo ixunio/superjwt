@@ -98,5 +98,8 @@ Start building now:
 ⇨ dive into the <a href="./user-guide/">User Guide📃</a>
 </p>
 <p align="center">
+⇨ protect <a href="./integrations/">FastAPI, Flask, Django and others🧩</a>
+</p>
+<p align="center">
 ⇨ play with <a target="_blank" href="https://jwt.how">JWT Playground🕹️</a>
 </p>

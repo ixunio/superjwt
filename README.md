@@ -175,6 +175,10 @@ print(token.payload)
 #> {'can_I_trust_you': 'no'}
 ```
 
+### FastAPI, Flask, Django and Others 🧩
+
+See the [complete examples](https://github.com/ixunio/superjwt/tree/main/examples), simple or for production, for FastAPI, Starlette, Flask, Django, aiohttp, Werkzeug and MCP servers.
+
 ➡️ See the [full documentation](https://ixunio.github.io/superjwt/latest/).
 
 ## Contributing

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{# what a link to a page shows in a chat or on a social network #}
+{% block extrahead %}
+  {% if page and page.meta and page.meta.description %}
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="{{ config.site_name }}">
+    <meta property="og:title" content="{{ page.meta.title or page.title }}">
+    <meta property="og:description" content="{{ page.meta.description }}">
+    <meta property="og:url" content="{{ page.canonical_url }}">
+    <meta property="og:image" content="{{ config.site_url | trim('/') }}/assets/logo-full-superjwt.png">
+  {% endif %}
+{% endblock %}
