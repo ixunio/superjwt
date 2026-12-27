@@ -185,7 +185,9 @@ print(token.payload)
 
 ### FastAPI, Flask, Django and Others 🧩
 
-See the [complete examples](https://github.com/ixunio/superjwt/tree/main/examples), simple or for production, for FastAPI, Starlette, Flask, Django, aiohttp, Werkzeug and MCP servers.
+Protect the routes of your application, step by step and with complete files to copy: [FastAPI](https://ixunio.github.io/superjwt/latest/integrations/fastapi/), [Flask](https://ixunio.github.io/superjwt/latest/integrations/flask/), [Django](https://ixunio.github.io/superjwt/latest/integrations/django/), [Django REST framework](https://ixunio.github.io/superjwt/latest/integrations/django-rest-framework/), [Starlette](https://ixunio.github.io/superjwt/latest/integrations/starlette/), [aiohttp](https://ixunio.github.io/superjwt/latest/integrations/aiohttp/), [Werkzeug](https://ixunio.github.io/superjwt/latest/integrations/werkzeug/) and [MCP servers](https://ixunio.github.io/superjwt/latest/integrations/mcp/).
+
+The tokens can come from your application or from an [identity provider](https://ixunio.github.io/superjwt/latest/integrations/providers/), such as Auth0, Okta, Microsoft Entra ID, Amazon Cognito or Keycloak.
 
 ➡️ See the [full documentation](https://ixunio.github.io/superjwt/latest/).
 

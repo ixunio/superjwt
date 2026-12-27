@@ -89,7 +89,7 @@ except ClaimsValidationError as e:
 
 /// tab | With Extra<br>Fields
 
-You can add custom claims as extra fields beyond the registered claims. However, these fields won't be validated unless you define your own Pydantic model. See the [custom model example](#with-a-custompydantic-model).
+You can add custom claims as extra fields beyond the registered claims. However, these fields won't be validated unless you define your own Pydantic model. See [Custom Models](#custom-models).
 
 ```python
 from superjwt import Alg, JWTClaims, encode, inspect
@@ -261,7 +261,7 @@ The function `decode()` decodes and verifies a compact (three-part) signed JWT/J
 ///
 
 /// tip | JWT Signature Verification
-When using the `decode()` function, the signature of the token is always verified. If the content of the JWT has been tampered with, or if the key used for decoding is incorrect, verification fails and a `SignatureVerificationError` is raised. See the [example below](#invalid-token--verification-failed).
+When using the `decode()` function, the signature of the token is always verified. If the content of the JWT has been tampered with, or if the key used for decoding is incorrect, verification fails and a `SignatureVerificationError` is raised. See [an example](error-handling.md#signatureverificationerror).
 ///
 
 ### Examples

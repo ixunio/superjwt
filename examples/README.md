@@ -1,16 +1,10 @@
 # Examples
 
-Protect the routes of an application with SuperJWT, in several frameworks. They are explained in the [documentation](https://ixunio.github.io/superjwt/dev/integrations/), which shows these files.
+Protect the routes of an application with SuperJWT, in several frameworks. They are explained in the [documentation](https://ixunio.github.io/superjwt/latest/integrations/), which shows these files.
 
 - `<framework>_simple.py`: one application that signs and verifies its own tokens.
 - `<framework>_production.py`: an application that verifies the tokens of an identity provider, with `access_tokens.py`.
 - `sign_tokens.py`: your own login service, instead of an identity provider.
-
-They use `RemoteKeySet`, which comes after SuperJWT 0.9.0. Before the next release, install SuperJWT from this repository:
-
-```bash
-pip install git+https://github.com/ixunio/superjwt
-```
 
 ## Run the Tests
 
