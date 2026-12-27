@@ -1334,7 +1334,7 @@
 </ol>
 </div>
 <div class="tabbed-block">
-<p>You can add custom claims as extra fields beyond the registered claims. However, these fields won't be validated unless you define your own Pydantic model. See the <a href="#with-a-custompydantic-model">custom model example</a>.</p>
+<p>You can add custom claims as extra fields beyond the registered claims. However, these fields won't be validated unless you define your own Pydantic model. See <a href="#custom-models">Custom Models</a>.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">superjwt</span><span class="w"> </span><span class="kn">import</span> <span class="n">Alg</span><span class="p">,</span> <span class="n">JWTClaims</span><span class="p">,</span> <span class="n">encode</span><span class="p">,</span> <span class="n">inspect</span>
 </span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a>
 </span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a><span class="n">secret_key</span> <span class="o">=</span> <span class="s2">"your-secret-key-of-len-32-bytes!"</span>
@@ -1520,7 +1520,7 @@
 </details>
 <div class="admonition tip">
 <p class="admonition-title">JWT Signature Verification</p>
-<p>When using the <code>decode()</code> function, the signature of the token is always verified. If the content of the JWT has been tampered with, or if the key used for decoding is incorrect, verification fails and a <code>SignatureVerificationError</code> is raised. See the <a href="#invalid-token--verification-failed">example below</a>.</p>
+<p>When using the <code>decode()</code> function, the signature of the token is always verified. If the content of the JWT has been tampered with, or if the key used for decoding is incorrect, verification fails and a <code>SignatureVerificationError</code> is raised. See <a href="../error-handling/#signatureverificationerror">an example</a>.</p>
 </div>
 <h3 id="examples_1">Examples<a class="headerlink" href="#examples_1" title="Permanent link">¶</a></h3>
 <div class="tabbed-set tabbed-alternate" data-tabs="3:5"><input checked="checked" id="basicexample_2" name="__tabbed_3" type="radio"/><input id="invalid-token--verification-failed" name="__tabbed_3" type="radio"/><input id="invalid-token--validation-failed" name="__tabbed_3" type="radio"/><input id="validation--custom-model" name="__tabbed_3" type="radio"/><input id="validation--validation-config" name="__tabbed_3" type="radio"/><div class="tabbed-labels"><label for="basicexample_2">Basic<br/>Example</label><label for="invalid-token--verification-failed">Invalid Token -<br/>Verification Failed</label><label for="invalid-token--validation-failed">Invalid Token -<br/>Validation Failed</label><label for="validation--custom-model">Validation -<br/>Custom Model</label><label for="validation--validation-config">Validation -<br/>Validation Config</label></div>
