@@ -5,7 +5,7 @@ description: Complete, tested examples of JWT authentication in Python for FastA
 
 # JWT Authentication Examples for Python
 
-Protect the routes of your web application with JSON Web Tokens (JWT). Each guide has complete files to copy, and explains how they work.
+Protect the routes of your web application with JSON Web Tokens (JWT). Each guide has complete files to copy, and explains how they work. You need Python 3.11 or newer.
 
 ## Choose Your Framework
 

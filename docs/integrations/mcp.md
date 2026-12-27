@@ -7,7 +7,7 @@ description: Protect a Python MCP server with OAuth access tokens. A complete ex
 
 An [MCP](https://modelcontextprotocol.io) server gives tools to AI applications. When it is available over HTTP, its [authorization](https://modelcontextprotocol.io/specification/latest/basic/authorization) uses the access tokens of an identity provider such as Auth0, Okta or Keycloak. This guide verifies them with the official Python SDK and [SuperJWT](../index.md).
 
-You need version 2 of the SDK:
+You need Python 3.11 or newer, and version 2 of the SDK:
 
 ```bash
 pip install superjwt "mcp>=2" uvicorn

@@ -14,6 +14,8 @@ This guide protects the views of a Django project with JSON Web Tokens (JWT), us
 If only browsers use your application, the [sessions of Django](https://docs.djangoproject.com/en/stable/topics/auth/) are simpler, and a user can log out at once. Tokens are for mobile applications, scripts and other services.
 ///
 
+You need Python 3.11 or newer:
+
 ```bash
 pip install superjwt django
 ```

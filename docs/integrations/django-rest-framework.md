@@ -7,6 +7,8 @@ description: Verify the JWT access tokens of Auth0, Okta or Entra ID in Django R
 
 This guide protects an API made with Django REST framework. The tokens come from an identity provider such as Auth0, Okta, Microsoft Entra ID or Keycloak, and [SuperJWT](../index.md) verifies them. For plain Django views, or to log your users in yourself, see [the guide for Django](django.md).
 
+You need Python 3.11 or newer:
+
 ```bash
 pip install superjwt djangorestframework
 ```

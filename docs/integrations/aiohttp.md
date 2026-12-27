@@ -10,6 +10,8 @@ This guide protects an aiohttp server with JSON Web Tokens (JWT), using [SuperJW
 - **[Log your users in](#log-your-users-in)**: your application checks the password, makes the token and verifies it. Everything is in one file. Start here if you are new to JWT.
 - **[Verify the tokens of an identity provider](#verify-the-tokens-of-an-identity-provider)**: Auth0, Okta, Microsoft Entra ID, Keycloak or your own login service makes the tokens, and your API verifies them. This is the usual choice in production.
 
+You need Python 3.11 or newer:
+
 ```bash
 pip install superjwt aiohttp
 ```
