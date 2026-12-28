@@ -1,0 +1,22 @@
+:root {
+  font-size: 1.38rem;
+}
+
+:root  > * {
+  --md-primary-fg-color: #193862;
+  --md-accent-fg-color: #2c76aa;
+}
+
+.md-ellipsis {
+  margin-bottom: 0.08rem;
+}
+
+.md-grid {
+  max-width: 1450px;
+}
+
+/* the color of a link is too close to the one of the text to be the only difference */
+.md-content .md-typeset :is(p, li, td) a:not(.headerlink, .md-button) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
